@@ -3,6 +3,7 @@ import { describeEvent, inputFromEvent, eventsFromInput, MAX_DELAY } from './mac
 import { MACRO_BYTES, macroUsedBytes } from './macros.js';
 import { PRESETS } from './macro-presets.js';
 import { textEvents } from './text-macro.js';
+import { iconButton } from './shell.js';
 
 // The Macros tab. Edits stay in a draft until "Save to keyboard", so each save is one write and one undo step.
 // `memory` is the keyboard's macro space: how big it is and how much a set of macros takes.
@@ -37,7 +38,7 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
       b.append(`Macro ${n}`, Object.assign(document.createElement('small'), { textContent: m.events.length ? `${m.events.length} events` : 'empty' }));
       return b;
     }));
-    $('macro-title').textContent = `Macro ${slot}${dirty ? ' (not saved)' : ''}`;
+    $('macro-title').textContent = `Macro ${slot}${dirty ? ', not saved yet' : ''}`;
     $('macro-events').hidden = !draft.length;
     $('macro-empty').hidden = draft.length > 0 || Boolean(log);
     $('macro-hint').textContent = log ? 'Recording: type or click on this page.' : '';
@@ -45,7 +46,7 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
     $('macro-record').classList.toggle('recording', Boolean(log));
     $('macro-save').disabled = !dirty || Boolean(log);
     const others = state.macros.map((m, n) => (n === slot ? { ...m, events: draft } : m));
-    $('macro-space').textContent = `Memory used: ${memory.used(others)} of ${memory.bytes} bytes.`;
+    $('macro-space').textContent = `${memory.used(others)} of ${memory.bytes} bytes used`;
     $('macro-events').tBodies[0].replaceChildren(...draft.map((e, i) => row(e, i)));
     host.redrawBoard();
   }
@@ -59,9 +60,9 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
     tr.append(
       cell(String(i + 1)), cell(describeEvent(e)), cell(action), cell(delay),
       cell(
-        button('▲', () => move(i, -1), { disabled: i === 0, title: 'Move up' }),
-        button('▼', () => move(i, 1), { disabled: i === draft.length - 1, title: 'Move down' }),
-        button('✕', () => { draft.splice(i, 1); touch(); }, { title: 'Delete' })));
+        iconButton('up', 'Move up', () => move(i, -1), { disabled: i === 0 }),
+        iconButton('down', 'Move down', () => move(i, 1), { disabled: i === draft.length - 1 }),
+        iconButton('close', 'Delete', () => { draft.splice(i, 1); touch(); })));
     return tr;
   }
 
@@ -71,7 +72,7 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
   // Everything pressed while recording goes in the log, except clicks on the page's own controls.
   const capture = event => {
     if (!log) return;
-    if (event.target.closest?.('button, input, label, dialog, nav')) return;
+    if (event.target.closest?.('button, input, textarea, select, label, dialog, aside')) return;
     const input = inputFromEvent(event);
     if (!input) return;
     event.preventDefault();
@@ -109,7 +110,7 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
 
   const typed = Object.assign(document.createElement('textarea'), { rows: 2, placeholder: 'Text to type, e.g. a common reply', ariaLabel: 'Text to type' });
   const textNote = Object.assign(document.createElement('p'), { className: 'note', textContent: 'For a US keyboard layout, with Caps Lock off. Not for passwords: anyone with the keyboard can read them.' });
-  const textRow = Object.assign(document.createElement('div'), { className: 'row text-macro' });
+  const textRow = Object.assign(document.createElement('div'), { className: 'text-macro' });
   textRow.append(typed, button('Add text as key presses', () => {
     stopRecording();
     try {
@@ -123,7 +124,7 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
     typed.value = '';
     touch();
   }));
-  $('macro-preset-note').after(textRow, textNote);
+  $('macro-text').append(textRow, textNote);
 
   $('macro-record').onclick = () => {
     if (log) stopRecording(); else log = [];

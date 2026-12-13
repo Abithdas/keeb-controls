@@ -17,16 +17,7 @@ export function createSettingsTab({ $, host }) {
   function render() {
     const info = host.info();
     const state = host.state();
-    $('info-list').replaceChildren(...(info ? [
-      ['Firmware', String(info.firmware)],
-      ['USB ID', `35AE:${info.pid.toString(16).toUpperCase().padStart(4, '0')}`],
-      ['Profiles', String(info.profileCount)],
-      ['Layers', String(info.layerCount)],
-      ['Battery (raw)', String(info.battery)],
-      ['Charge state (raw)', String(info.charge)],
-    ] : []).flatMap(([name, value]) => [
-      Object.assign(document.createElement('dt'), { textContent: name }),
-      Object.assign(document.createElement('dd'), { textContent: value })]));
+    $('info-list').textContent = info ? `Firmware ${info.firmware}, USB ID 35AE:${info.pid.toString(16).toUpperCase().padStart(4, '0')}, ${info.layerCount} layers` : '';
     const sleep = state?.sleep;
     const known = sleep != null;
     $('sleep-current').textContent = known

@@ -1,4 +1,4 @@
-// The Extras tab. Everything here is off until the person switches it on.
+// Battery, knob, gestures and live lighting. Everything here is off until the person switches it on.
 import { ask } from '../platform.js';
 import { decodeConfig } from './protocol.js';
 import { openSound, musicSource } from './music.js';
@@ -89,9 +89,10 @@ export function createExtrasTab({ $, host }) {
         throw new RangeError(String(message));
       }
     });
-    const row = document.createElement('label');
-    row.className = 'row';
-    row.append(label, select);
+    const row = Object.assign(document.createElement('label'), { className: 'setting' });
+    const control = Object.assign(document.createElement('div'), { className: 'control' });
+    control.append(select);
+    row.append(Object.assign(document.createElement('b'), { textContent: label }), control);
     return { id, select, row };
   });
   $('gestures').append(...picks.map(p => p.row));
@@ -166,7 +167,7 @@ export function createExtrasTab({ $, host }) {
     $('live-status').hidden = !windowsApp;
     for (const name of STATUS) $(`status-${name}`).checked = live.status.includes(name);
     $('live-auto').checked = live.auto;
-    $('live-auto').parentElement.hidden = !core;
+    $('live-auto-row').hidden = !core;
     $('live-note').textContent = womier.wireless ? 'Needs the USB cable: the keyboard ignores live colours over 2.4G.'
       : music && core && !windowsApp ? 'In the app, music lighting works only on Windows. Open this page in Chrome to use it here.'
       : music && !core ? 'Chrome asks what to share: pick the whole screen or a tab and switch on its audio. Nothing is recorded or saved.'
@@ -182,12 +183,12 @@ export function createExtrasTab({ $, host }) {
     const womier = host.womier();
     const state = host.state();
     $('battery').hidden = !(options.battery && womier?.wireless);
-    $('battery').textContent = level === null ? 'Battery: …' : `Battery: ${level}%`;
+    $('battery').textContent = level === null ? 'Battery …' : `Battery ${level}%`;
     if (!womier || !state) return;
     $('battery-on').checked = options.battery;
     $('battery-alert').value = options.alert;
     $('battery-alert').disabled = !windowsApp;
-    $('battery-note').textContent = `${womier.wireless ? 'Read every 5 minutes. A sleeping keyboard keeps the last value.' : 'The keyboard only reports its battery over 2.4G, not by cable.'}${windowsApp ? '' : ' The alert works only in the Windows app.'}`;
+    $('battery-note').textContent = womier.wireless ? 'In the side menu, read every 5 minutes.' : 'The keyboard does not report it by cable.';
     const { knobLighting } = decodeConfig(state.config);
     $('knob-volume').setAttribute('aria-pressed', !knobLighting);
     $('knob-lighting').setAttribute('aria-pressed', knobLighting);

@@ -1,49 +1,44 @@
-// Says on every card over which connection a setting can be changed.
+// Shows on every group over which connection it works: a plug and a wireless sign, the missing one dimmed.
+import { icon, toast } from './shell.js';
+
 const WORKS = {
-  both: { text: 'Cable + 2.4G', title: 'Works by USB cable and through the 2.4G receiver', cable: true, wireless: true },
-  cable: { text: 'Cable only', title: 'Works only by USB cable', cable: true, wireless: false },
-  wireless: { text: '2.4G only', title: 'Works only through the 2.4G receiver', cable: false, wireless: true },
+  both: { text: 'Cable and 2.4G', title: 'Works by USB cable and over 2.4G', cable: true, wireless: true },
+  cable: { text: 'Cable only', title: 'Works by USB cable only', cable: true, wireless: false },
+  wireless: { text: '2.4G only', title: 'Works over 2.4G only', cable: false, wireless: true },
   any: { text: 'Any connection', title: 'Done by the Windows app, so it works by cable, 2.4G and Bluetooth', cable: true, wireless: true },
 };
 
-const cards = [];
-let toast;
-let hiding;
+const groups = [];
 
-function showToast(text) {
-  if (!toast) {
-    toast = Object.assign(document.createElement('p'), { className: 'toast' });
-    toast.setAttribute('role', 'status');
-    document.body.append(toast);
-  }
-  toast.textContent = text;
-  toast.classList.add('shown');
-  clearTimeout(hiding);
-  hiding = setTimeout(() => toast.classList.remove('shown'), 3500);
-}
-
-// A card's data-works, or else that of its tab, picks the label. A card about the app itself has "none".
-export function labelCards() {
-  for (const title of document.querySelectorAll('main .card > h2')) {
-    const works = WORKS[title.closest('[data-works]')?.dataset.works];
+// The nearest data-works decides. The one on <body> is the keyboard's usual answer; only exceptions get words too.
+export function labelGroups() {
+  for (const title of document.querySelectorAll('main .group > h3')) {
+    const key = title.closest('[data-works]').dataset.works;
+    const works = WORKS[key];
     if (!works) continue;
-    const card = title.parentElement;
-    const tag = Object.assign(document.createElement('span'), { className: 'works', textContent: works.text, title: works.title });
+    const group = title.parentElement;
+    const tag = Object.assign(document.createElement('span'), { className: 'works', title: works.title });
+    for (const connection of ['cable', 'wireless']) {
+      const sign = icon(connection);
+      sign.classList.toggle('off', !works[connection]);
+      tag.append(sign);
+    }
+    tag.append(Object.assign(document.createElement('span'), { className: key === document.body.dataset.works ? 'hidden-text' : '', textContent: works.text }));
     title.after(tag);
-    // The controls are inert then, so a click on one arrives at the card.
-    card.addEventListener('click', () => {
-      if (!card.classList.contains('unavailable')) return;
-      showToast(works.cable ? `${title.textContent} needs the USB cable.` : `${title.textContent} needs the 2.4G connection.`);
+    // The controls are inert then, so a click on one arrives at the group.
+    group.addEventListener('click', () => {
+      if (group.classList.contains('unavailable')) toast(works.cable ? 'This needs the USB cable.' : 'This needs the 2.4G connection.', { warn: true });
     });
-    cards.push({ card, works, keep: [title, tag] });
+    groups.push({ group, works, keep: [title, tag] });
   }
 }
 
-// "cable", "wireless" or "" when nothing is connected. Controls that do not work over it answer with a message.
+// "cable", "wireless" or "" when nothing is connected.
 export function showConnection(connection) {
-  for (const { card, works, keep } of cards) {
+  document.body.dataset.connection = connection;
+  for (const { group, works, keep } of groups) {
     const off = Boolean(connection) && !works[connection];
-    card.classList.toggle('unavailable', off);
-    for (const part of card.children) part.inert = off && !keep.includes(part);
+    group.classList.toggle('unavailable', off);
+    for (const part of group.children) part.inert = off && !keep.includes(part);
   }
 }

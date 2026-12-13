@@ -1,4 +1,6 @@
 // Drawing helpers for both pages. They change only what differs, so a click redraws little and keeps the keyboard focus.
+import { fillRange, iconButton } from './shell.js';
+
 const write = (node, name, value) => { if (node[name] !== value) node[name] = value; };
 
 // A row of buttons. `items`: { label, press, pressed, title, swatch }; a button with a swatch shows its label as a hint.
@@ -29,6 +31,35 @@ export function fillSelect(select, first, names) {
   select.value = names.includes(chosen) ? chosen : '';
 }
 
+// A slider and the number behind it.
+export function setRange(el, value, text = value) {
+  el.value = value;
+  write(el.nextElementSibling, 'textContent', String(text));
+  fillRange(el);
+}
+
+// Saved profiles, one per line.
+export function profileList(parent, names, { use, remove }) {
+  if (parent.dataset.names === JSON.stringify(names)) return;
+  parent.dataset.names = JSON.stringify(names);
+  parent.replaceChildren(...names.map(name => {
+    const line = Object.assign(document.createElement('div'), { className: 'line' });
+    line.append(
+      Object.assign(document.createElement('span'), { textContent: name }),
+      Object.assign(document.createElement('button'), { type: 'button', textContent: 'Load', onclick: () => use(name) }),
+      iconButton('close', `Delete ${name}`, () => remove(name)));
+    return line;
+  }));
+}
+
+const PAINT = [['Red', '#ff0000'], ['Orange', '#ff6000'], ['Amber', '#ffb000'], ['Yellow', '#ffff00'], ['Green', '#00ff00'], ['Mint', '#00ff90'], ['Cyan', '#00ffff'], ['Sky', '#00a0ff'], ['Blue', '#0000ff'], ['Violet', '#8000ff'], ['Pink', '#ff00a0'], ['White', '#ffffff'], ['Off', '#000000']];
+// Ready colours next to the colour field; the field always holds the colour that paints.
+export function paintColours(parent, field) {
+  const draw = () => choices(parent, PAINT.map(([label, swatch]) => ({ label, swatch, pressed: field.value === swatch, press: () => { field.value = swatch; draw(); } })));
+  field.addEventListener('input', draw);
+  draw();
+}
+
 // The board: one button per key, placed by the key's x, y and w.
 export function buildKeys(board, keys, onClick) {
   board.replaceChildren(...keys.map(key => {
@@ -50,7 +81,7 @@ export function drawKey(el, { label, small = '', title = label, light = '', clas
   }
   write(little, 'textContent', small);
   write(el, 'title', title);
-  write(el, 'className', ['key', ...classes].filter(Boolean).join(' '));
+  write(el, 'className', ['key', el.key.label === 'Knob' && 'round', ...classes].filter(Boolean).join(' '));
   if (el.light !== light) lightKey(el, light);
 }
 export function lightKey(el, light) {

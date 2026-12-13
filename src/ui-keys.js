@@ -3,6 +3,7 @@ import { FACTORY_KEYMAP } from './factory-keymap.js';
 import { describeEntry, isProtected } from './keymap.js';
 import { planRemap, withEntry, filterCatalog, shortName, FN_SLOT, changedSlots, withLayer } from './ui-remap.js';
 import { choices } from './dom.js';
+import { createPicker } from './ui-picker.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const toEntry = k => ({ type: k.type, value1: k.value1, value2: k.value2, value3: k.value3 });
@@ -10,7 +11,7 @@ const toEntry = k => ({ type: k.type, value1: k.value1, value2: k.value2, value3
 // The Keys tab. `host` supplies state, the stored backup and a way to write one change.
 export function createKeysTab({ $, host }) {
   let layer = 0;
-  let target = null; // slot being edited
+  let target = null; // the key being changed
 
   function render() {
     const state = host.state();
@@ -18,7 +19,9 @@ export function createKeysTab({ $, host }) {
     const changed = changedSlots(state, host.backupState(), layer);
     $('layer-reset').disabled = !changed.length;
     $('layer-factory').disabled = !changedSlots(state, { keymap: FACTORY_KEYMAP }, layer).length;
-    $('layer-changed').textContent = changed.length ? `${changed.length} key${changed.length === 1 ? ' differs' : 's differ'} from your backup on this layer (marked with a dot).` : 'This layer matches your backup.';
+    $('layer-note').textContent = `${layer ? 'What each key does while you hold Fn.' : 'What each key does on its own.'}${changed.length ? ` ${changed.length} changed since your backup.` : ''}`;
+    const entry = target && state.keymap[layer][target.index];
+    picker.render(target && { name: `${target.label} key`, now: describeEntry(entry), entry: toEntry(entry), factory: same(FACTORY_KEYMAP[layer][target.index], entry) });
     host.redrawBoard();
   }
 
@@ -33,39 +36,17 @@ export function createKeysTab({ $, host }) {
       title: `${key.label}: ${describeEntry(entry)}`,
       changed: Boolean(saved) && !same(entry, saved[key.index]),
       special: isProtected(entry) || key.index === FN_SLOT,
+      picked: key === target,
     };
   }
 
-  function fillPicker() {
-    const list = $('picker-list');
-    list.replaceChildren(...filterCatalog($('picker-search').value).flatMap(group => {
-      const head = Object.assign(document.createElement('h3'), { textContent: group.label });
-      const row = document.createElement('div');
-      row.append(...group.keycodes.map(k => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = k.name;
-        b.onclick = () => choose(toEntry(k));
-        return b;
-      }));
-      return [head, row];
-    }));
-  }
-
-  function openPicker(key) {
-    target = key;
-    const entry = host.state().keymap[layer][key.index];
-    $('picker-title').textContent = `${key.label} on layer ${layer}: now ${describeEntry(entry)}`;
-    $('picker-search').value = '';
-    $('picker-factory').disabled = same(FACTORY_KEYMAP[layer][key.index], entry);
-    fillPicker();
-    $('picker').showModal();
-    $('picker-search').focus();
-  }
+  const picker = createPicker({
+    $, choose,
+    catalog: search => filterCatalog(search).map(g => ({ label: g.label, items: g.keycodes.map(k => ({ name: k.name, entry: toEntry(k) })) })),
+  });
 
   async function choose(entry) {
     const { index } = target;
-    $('picker').close();
     const { warnings } = planRemap(host.state(), layer, index, entry);
     if (warnings.length && !await ask(`${warnings.join('\n\n')}\n\nChange it anyway?`)) return;
     await host.change(layer, index, entry);
@@ -82,6 +63,5 @@ export function createKeysTab({ $, host }) {
     if (!count || !await ask(`Put ${count} key${count === 1 ? '' : 's'} on layer ${layer} back to the factory default? You can undo this.`)) return;
     await host.resetLayer(layer, { keymap: FACTORY_KEYMAP });
   };
-  $('picker-search').oninput = fillPicker;
-  return { render, keyView, pick: openPicker };
+  return { render, keyView, pick: key => { target = key; render(); } };
 }

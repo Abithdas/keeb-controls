@@ -61,6 +61,11 @@ export function saveProfile(store, name, state) {
   store.setItem(KEY, JSON.stringify({ ...profilesForWriting(store), [name]: state }));
 }
 
+export function deleteProfile(store, name) {
+  const { [name]: gone, ...rest } = profilesForWriting(store);
+  store.setItem(KEY, JSON.stringify(rest));
+}
+
 export function exportProfiles(store) {
   return JSON.stringify(loadProfiles(store), null, 1);
 }

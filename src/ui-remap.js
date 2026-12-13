@@ -31,10 +31,12 @@ export function withEntry(state, layer, slot, entry) {
 const pickable = k => k.type !== 19;
 
 // Groups matching the search text; empty groups are dropped.
+// The official list has nameless spacers that all mean "no key": show that once, with a name.
+const named = (k, i, all) => (k.name.trim() ? k : all.findIndex(other => !other.name.trim()) === i && { ...k, name: 'No key' });
 export function filterCatalog(text) {
   const q = text.trim().toLowerCase();
   return CATALOG
-    .map(g => ({ ...g, keycodes: g.keycodes.filter(k => pickable(k) && k.name.toLowerCase().includes(q)) }))
+    .map(g => ({ ...g, keycodes: g.keycodes.map(named).filter(k => k && pickable(k) && k.name.toLowerCase().includes(q)) }))
     .filter(g => g.keycodes.length);
 }
 

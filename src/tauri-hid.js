@@ -61,7 +61,7 @@
     if (!started && localStorage.getItem('keeb.page') === 'womier.html' && !location.pathname.endsWith('womier.html')) location.replace('womier.html');
   } catch { /* no storage here */ }
 
-  // Knob gestures picked in the Womier page's Extras tab start again with the app. There are none unless picked.
+  // Knob gestures picked in the Womier's Knob page start again with the app. There are none unless picked.
   (async () => {
     const saved = JSON.parse(localStorage.getItem('womier.extras'))?.gestures;
     if (!saved) return;
