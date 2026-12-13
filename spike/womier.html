@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Womier L65 first write test</title>
+<style>body{font:16px system-ui;max-width:44rem;margin:2rem auto;padding:0 1rem}button{font:inherit;padding:.5rem 1rem;margin:.25rem .5rem .25rem 0}pre{white-space:pre-wrap}</style>
+<h1>Womier L65: first write test</h1>
+<p>USB cable, wired mode, the Womier app closed. <b>1</b> reads everything and downloads a backup. <b>2</b> makes all keys solid red. <b>3</b> puts your lighting back.</p>
+<button id="connect">1. Connect and back up</button>
+<button id="red" disabled>2. Test: solid red</button>
+<button id="restore" disabled>3. Restore original</button>
+<pre id="log"></pre>
+<script type="module">
+import { VENDOR, PRODUCT, REPORT_ID, decodeConfig, encodeConfig } from '../src/womier/protocol.js';
+import { createWomier } from '../src/womier/device.js';
+
+const $ = id => document.getElementById(id);
+const log = t => { $('log').textContent += t + '\n'; };
+const run = fn => async () => { try { await fn(); } catch (e) { log('Error: ' + e.message); } };
+const summary = c => { const d = decodeConfig(c); return `effect ${d.effect}, ${JSON.stringify(d.effects[d.effect] ?? {})}`; };
+let womier, original;
+
+const hasChannel = c => c.featureReports?.some(r => r.reportId === REPORT_ID) || c.children?.some(hasChannel);
+
+$('connect').onclick = run(async () => {
+  const found = await navigator.hid.requestDevice({ filters: [{ vendorId: VENDOR, productId: PRODUCT }] });
+  const raw = found.find(d => d.collections.some(hasChannel));
+  if (!raw) throw new Error('The settings channel was not offered. Is the cable plugged in?');
+  if (!raw.opened) await raw.open();
+  womier = createWomier(raw);
+  const all = await womier.readAll();
+  original = all.config;
+  const backup = { config: [...all.config], layers: all.layers.map(l => [...l]), perkey: [...all.perkey], palette: [...all.palette] };
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' })), download: 'womier-l65-backup.json' });
+  link.click();
+  log('backed up. now: ' + summary(original));
+  $('red').disabled = $('restore').disabled = false;
+});
+$('red').onclick = run(async () => {
+  const next = decodeConfig(original);
+  next.effect = 1;
+  next.effects[1] = { brightness: 4, speed: next.effects[1].speed, colour: 0 };
+  await womier.write('config', encodeConfig(original, next));
+  log('wrote solid red and read it back: ' + summary(await womier.read('config')));
+});
+$('restore').onclick = run(async () => {
+  await womier.write('config', original);
+  log('restored: ' + summary(await womier.read('config')));
+});
+</script>
