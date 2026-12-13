@@ -1,12 +1,13 @@
 import { ask, saveFile } from '../platform.js';
 import { openWomier, createWomier, isReceiver } from './device.js';
-import { readState, createWomierController, createBackup, parseBackup, withBackup, editConfig, loadProfiles, saveProfile, deleteProfile, importProfiles, withProfile } from './app.js';
-import { EFFECTS, PER_KEY_EFFECT, MULTICOLOUR, COLOUR_SLOTS, SIDE_MODES, SIDE_COLOURS, SIDE_SOLID, LAYER_NAMES, decodeConfig, keyColour, setKeyColour, paletteColour, setPaletteColour, factoryLighting } from './protocol.js';
+import { readState, createWomierController, createBackup, parseBackup, withBackup, editConfig, loadProfiles, saveProfile, deleteProfile, importProfiles, withProfile, toProfile } from './app.js';
+import { EFFECTS, PER_KEY_EFFECT, MULTICOLOUR, COLOUR_SLOTS, SIDE_MODES, SIDE_COLOURS, SIDE_SOLID, SIDE_OFF, LAYER_NAMES, decodeConfig, keyColour, setKeyColour, paletteColour, setPaletteColour, factoryLighting } from './protocol.js';
 import { KEYS, FN_SLOT, FACTORY_LAYERS } from './keyboard.js';
 import { catalog, describe, isSpecial, PLAIN_KEYS } from './keys.js';
 import { MACRO_BYTES, macroUsedBytes } from './macros.js';
 import { createMacrosTab } from '../ui-macros.js';
 import { createExtrasTab } from './extras.js';
+import { createAppTab } from '../app-tab.js';
 import { createHistory } from '../history.js';
 import { rgbToHex, hexToRgb, keysPercent, scaleKeys } from '../color.js';
 
@@ -74,6 +75,35 @@ const extrasTab = createExtrasTab({
   },
 });
 
+const appTab = createAppTab({
+  $,
+  host: {
+    keyboard: 'womier-l65', run,
+    ready: () => Boolean(controller) && !busy,
+    profiles: () => storedProfiles(),
+    lighting: () => toProfile(history.current),
+    apply: async light => { await controller.apply(state => withProfile(state, light)); render(); },
+    night(light, mode) {
+      const state = structuredClone(light);
+      const lower = item => { if (item) item.brightness = Math.min(item.brightness, 1); };
+      editConfig(state, config => {
+        if (mode === 'off') {
+          config.effect = 0;
+          config.side.mode = SIDE_OFF;
+          return;
+        }
+        config.perKeyBrightness = Math.min(config.perKeyBrightness, 1);
+        lower(config.side);
+        lower(config.effects[config.effect]);
+      });
+      return state;
+    },
+    paint: colour => paintKeys(KEYS, colour),
+    profileFile: name => profileFile({ [name]: storedProfiles()[name] }),
+    importFile: text => importProfiles(localStorage, text, history.current),
+  },
+});
+
 function button(label, onClick, pressed) {
   const el = Object.assign(document.createElement('button'), { type: 'button', textContent: label, onclick: onClick });
   if (pressed !== undefined) el.setAttribute('aria-pressed', pressed);
@@ -96,7 +126,7 @@ const allKeyColours = state => KEYS.map(k => keyColour(state.perkey, k.slot));
 function render() {
   const connected = Boolean(controller);
   const state = history?.current;
-  for (const [id, name] of [['panel', 'lighting'], ['keys-panel', 'keys'], ['macros-panel', 'macros'], ['settings-panel', 'settings'], ['extras-panel', 'extras']]) $(id).hidden = !connected || tab !== name;
+  for (const [id, name] of [['panel', 'lighting'], ['keys-panel', 'keys'], ['macros-panel', 'macros'], ['settings-panel', 'settings'], ['extras-panel', 'extras'], ['app-panel', 'app']]) $(id).hidden = !connected || tab !== name;
   $('tabs').hidden = $('backup-bar').hidden = !connected;
   $('guide').hidden = connected;
   for (const el of $('tabs').children) el.setAttribute('aria-selected', el.dataset.tab === tab);
@@ -109,6 +139,7 @@ function render() {
   renderProfiles();
   drawBoard();
   extrasTab.render();
+  appTab.render();
   if (!connected) return;
   const config = decodeConfig(state.config);
   renderLighting(state, config);
@@ -164,7 +195,7 @@ function renderLighting(state, config) {
     el.style.setProperty('--swatch', hex);
     return el;
   }));
-  $('side-brightness-row').hidden = side.mode === 5;
+  $('side-brightness-row').hidden = side.mode === SIDE_OFF;
   $('side-speed-row').hidden = !mode?.speed;
   setSlider('side-brightness', side.brightness);
   setSlider('side-speed', side.speed);
@@ -193,7 +224,7 @@ function renderSettings(config) {
 // One board for every tab; what it shows depends on the open tab.
 function drawBoard() {
   const state = history?.current;
-  $('shared-board').hidden = !controller || !state || tab === 'settings' || tab === 'extras';
+  $('shared-board').hidden = !controller || !state || ['settings', 'extras', 'app'].includes(tab);
   if ($('shared-board').hidden) return;
   const config = decodeConfig(state.config);
   const single = effectColour(state, config);
@@ -253,8 +284,11 @@ function buildBoard() {
 
 function paint(slots) {
   const rgb = hexToRgb($('paint').value);
+  paintKeys(slots.map(slot => ({ slot })), () => rgb);
+}
+function paintKeys(keys, colour) {
   edit(state => {
-    for (const slot of slots) state.perkey = [...setKeyColour(state.perkey, slot, rgb)];
+    for (const key of keys) state.perkey = [...setKeyColour(state.perkey, key.slot, colour(key))];
     editConfig(state, c => { c.effect = PER_KEY_EFFECT; if (!c.perKeyBrightness) c.perKeyBrightness = 4; });
   });
 }
@@ -367,6 +401,7 @@ const onFile = (id, use) => {
 };
 
 // Profiles
+const profileFile = profiles => JSON.stringify({ app: 'womier-l65-profiles', profiles });
 function storedProfiles() {
   try { return loadProfiles(localStorage); } catch { return {}; }
 }
@@ -392,7 +427,7 @@ $('name-dialog').onclose = async () => {
   if (Object.hasOwn(storedProfiles(), name) && !await ask(`Replace the profile "${name}"?`)) return;
   run(() => saveProfile(localStorage, name, history.current));
 };
-$('export').onclick = () => download('womier-l65-profiles.json', JSON.stringify({ app: 'womier-l65-profiles', profiles: storedProfiles() }, null, 1));
+$('export').onclick = () => download('womier-l65-profiles.json', profileFile(storedProfiles()));
 onFile('import', text => importProfiles(localStorage, text, history.current));
 
 // Backup
@@ -430,6 +465,7 @@ const showProgress = womier => (done, total) => {
   if (womier.wireless) $('status').textContent = `Reading the keyboard over 2.4G, ${done} of ${total}…`;
 };
 let connecting = false;
+let cableCame = false; // plugged in while a sleeping wireless keyboard was still being waited for
 async function connect(ask) {
   if (connecting) return;
   connecting = true;
@@ -456,6 +492,10 @@ async function connect(ask) {
     throw error;
   } finally {
     connecting = false;
+    if (cableCame) {
+      cableCame = false;
+      run(() => connect(false), { quiet: true });
+    }
   }
 }
 
@@ -465,7 +505,8 @@ if (navigator.hid) {
   $('connect').onclick = () => run(() => connect(true));
   navigator.hid.addEventListener('connect', event => {
     // Plugging the cable in takes over from the receiver.
-    if (!controller || (isReceiver(device) && !isReceiver(event.device))) run(() => connect(false), { quiet: true });
+    if (connecting) cableCame = !isReceiver(event.device);
+    else if (!controller || (isReceiver(device) && !isReceiver(event.device))) run(() => connect(false), { quiet: true });
   });
   navigator.hid.addEventListener('disconnect', event => {
     if (event.device !== device) return;

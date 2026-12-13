@@ -126,3 +126,9 @@ body.busy::before { content: ''; position: fixed; inset: 0 0 auto; height: 3px; 
 .check { display: flex; gap: .6rem; align-items: baseline; padding: .35rem 0; }
 .ask { width: min(30rem, 92vw); }
 .ask p { white-space: pre-line; margin-top: 0; }
+textarea, input[type="time"], input[type="number"] { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .45rem .8rem; }
+textarea { width: 100%; resize: vertical; margin-bottom: .75rem; }
+.text-macro textarea { flex: 1 1 14rem; width: auto; margin: 0; }
+.card select { max-width: 100%; background: var(--bg); }
+.row > select { flex: 1 1 8rem; min-width: 0; }
+#update { border-color: var(--accent); }

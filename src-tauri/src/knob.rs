@@ -1,5 +1,6 @@
 // Optional knob gestures. Windows tells the app about the chosen volume-key combinations only (RegisterHotKey),
 // so no other key press is ever seen here. Without a chosen gesture nothing is registered.
+use crate::pc;
 use std::sync::{mpsc, Mutex};
 use windows::core::Result;
 use windows::Media::Control::{GlobalSystemMediaTransportControlsSessionManager as Sessions, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status};
@@ -8,23 +9,30 @@ use windows::Win32::Devices::Display::{
 };
 use windows::Win32::Foundation::{LPARAM, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTOPRIMARY};
-use windows::Win32::Media::Audio::{eConsole, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator};
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+use windows::Win32::Media::Audio::{eCapture, eRender};
+use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+use windows::Win32::System::Shutdown::LockWorkStation;
 use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, SendInput, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VIRTUAL_KEY,
-    VK_MEDIA_NEXT_TRACK, VK_MEDIA_PREV_TRACK, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
+    RegisterHotKey, SendInput, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
+    MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY, VK_CONTROL, VK_LEFT, VK_LWIN, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK, VK_RIGHT, VK_SHIFT, VK_TAB, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageW, KillTimer, PeekMessageW, PostThreadMessageW, SetTimer, MSG, PM_NOREMOVE, PM_REMOVE, WM_HOTKEY, WM_QUIT, WM_TIMER,
 };
 
-const SEEK_BACK: i32 = 1;
-const SEEK_ON: i32 = 2;
-const DARKER: i32 = 3;
-const BRIGHTER: i32 = 4;
+// Hot key numbers
+const SHIFT_DOWN: i32 = 1;
+const SHIFT_UP: i32 = 2;
+const CTRL_DOWN: i32 = 3;
+const CTRL_UP: i32 = 4;
 const PRESS: i32 = 5;
+
+const TURNS: [&str; 6] = ["seek", "brightness", "zoom", "scroll", "tabs", "desktop"];
+const PRESSES: [&str; 7] = ["next", "previous", "play", "mic", "show-desktop", "screenshot", "lock"];
+const MASK: VIRTUAL_KEY = VIRTUAL_KEY(0xe8); // a key number nothing uses
+const WHEEL_STEP: i32 = 120;
 const SECOND: i64 = 10_000_000; // in Windows time units
 const SEEK_SECONDS: i64 = 5;
 const BRIGHTNESS_STEP: i32 = 5; // percent
@@ -39,16 +47,28 @@ struct Running {
     thread: Option<(u32, std::thread::JoinHandle<()>)>,
 }
 
+// A gesture is "trigger=action": shift or ctrl with a TURNS action, double or triple with a PRESSES action or "open:<program>".
+fn action<'a>(gestures: &'a [String], trigger: &str) -> Option<&'a str> {
+    gestures.iter().find_map(|g| g.strip_prefix(trigger)?.strip_prefix('='))
+}
+
+fn valid(gesture: &str) -> bool {
+    match gesture.split_once('=') {
+        Some(("shift" | "ctrl", action)) => TURNS.contains(&action),
+        Some(("double" | "triple", action)) => PRESSES.contains(&action) || action.strip_prefix("open:").is_some_and(|p| p.to_lowercase().ends_with(".exe")),
+        _ => false,
+    }
+}
+
 fn hotkeys(gestures: &[String]) -> Vec<(i32, HOT_KEY_MODIFIERS, VIRTUAL_KEY)> {
-    let has = |name: &str| gestures.iter().any(|g| g == name);
     let mut keys = vec![];
-    if has("seek") {
-        keys.extend([(SEEK_BACK, MOD_SHIFT, VK_VOLUME_DOWN), (SEEK_ON, MOD_SHIFT, VK_VOLUME_UP)]);
+    if action(gestures, "shift").is_some() {
+        keys.extend([(SHIFT_DOWN, MOD_SHIFT, VK_VOLUME_DOWN), (SHIFT_UP, MOD_SHIFT, VK_VOLUME_UP)]);
     }
-    if has("brightness") {
-        keys.extend([(DARKER, MOD_CONTROL, VK_VOLUME_DOWN), (BRIGHTER, MOD_CONTROL, VK_VOLUME_UP)]);
+    if action(gestures, "ctrl").is_some() {
+        keys.extend([(CTRL_DOWN, MOD_CONTROL, VK_VOLUME_DOWN), (CTRL_UP, MOD_CONTROL, VK_VOLUME_UP)]);
     }
-    if has("taps") {
+    if action(gestures, "double").or(action(gestures, "triple")).is_some() {
         keys.push((PRESS, MOD_NOREPEAT, VK_VOLUME_MUTE));
     }
     keys
@@ -101,17 +121,61 @@ fn change_brightness(percent: i32) -> Result<()> {
     .map(|_| ())
 }
 
-fn press(key: VIRTUAL_KEY) {
-    let input = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() } } };
-    unsafe { SendInput(&[input(Default::default()), input(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) };
+fn key(key: VIRTUAL_KEY, down: bool) -> INPUT {
+    let flags = if down { Default::default() } else { KEYEVENTF_KEYUP };
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() } } }
 }
 
-// The mute key itself is taken by the gesture, so mute through the sound settings.
-fn toggle_mute() -> Result<()> {
-    unsafe {
-        let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        let volume: IAudioEndpointVolume = devices.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)?;
-        volume.SetMute(!volume.GetMute()?.as_bool(), std::ptr::null())
+fn send(inputs: &[INPUT]) {
+    unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
+}
+
+// Presses keys together, first one first.
+fn press(keys: &[VIRTUAL_KEY]) {
+    send(&chord(keys, &[]));
+}
+
+fn chord(keys: &[VIRTUAL_KEY], middle: &[INPUT]) -> Vec<INPUT> {
+    let downs = keys.iter().map(|k| key(*k, true));
+    downs.chain(middle.iter().copied()).chain(keys.iter().rev().map(|k| key(*k, false))).collect()
+}
+
+fn turn(action: &str, held: VIRTUAL_KEY, steps: i32) {
+    // Nothing playing, or a monitor without this control: the gesture simply does nothing.
+    match action {
+        "seek" => return drop(seek(SEEK_SECONDS * i64::from(steps))),
+        "brightness" => return drop(change_brightness(BRIGHTNESS_STEP * steps)),
+        _ => {}
+    }
+    let wheel = |steps: i32| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { mouseData: (WHEEL_STEP * steps) as u32, dwFlags: MOUSEEVENTF_WHEEL, ..Default::default() } } };
+    let repeat = |keys: &[VIRTUAL_KEY]| (0..steps.abs()).flat_map(|_| chord(keys, &[])).collect::<Vec<_>>();
+    let what = match (action, steps > 0) {
+        ("zoom", _) => chord(&[VK_CONTROL], &[wheel(steps)]),
+        ("scroll", _) => vec![wheel(-steps)], // turning right goes down the page
+        ("tabs", true) => repeat(&[VK_CONTROL, VK_TAB]),
+        ("tabs", false) => repeat(&[VK_CONTROL, VK_SHIFT, VK_TAB]),
+        (_, true) => repeat(&[VK_LWIN, VK_CONTROL, VK_RIGHT]),
+        (_, false) => repeat(&[VK_LWIN, VK_CONTROL, VK_LEFT]),
+    };
+    // Shift or Ctrl is being held for the gesture. It is let go for the action and pressed again, all in one go, so a real
+    // release always comes after. The unused key in between stops Windows from counting this as tapping Shift (Sticky Keys).
+    let mut all = vec![key(held, false)];
+    all.extend(what);
+    all.extend([key(MASK, true), key(MASK, false), key(held, true)]);
+    send(&all);
+}
+
+fn press_action(action: Option<&str>) {
+    match action {
+        Some("next") => press(&[VK_MEDIA_NEXT_TRACK]),
+        Some("previous") => press(&[VK_MEDIA_PREV_TRACK]),
+        Some("play") => press(&[VK_MEDIA_PLAY_PAUSE]),
+        Some("mic") => drop(pc::toggle_mute(eCapture)),
+        Some("show-desktop") => press(&[VK_LWIN, VIRTUAL_KEY(u16::from(b'D'))]),
+        Some("screenshot") => press(&[VK_LWIN, VK_SHIFT, VIRTUAL_KEY(u16::from(b'S'))]),
+        Some("lock") => drop(unsafe { LockWorkStation() }),
+        Some(other) => drop(other.strip_prefix("open:").map(pc::start)),
+        None => {}
     }
 }
 
@@ -144,21 +208,19 @@ fn listen(gestures: &[String], ready: mpsc::Sender<std::result::Result<u32, Stri
                         let _ = PeekMessageW(&mut next, None, WM_HOTKEY, WM_HOTKEY, PM_REMOVE);
                         steps += 1;
                     }
-                    // Nothing playing, or a monitor without this control: the gesture simply does nothing.
-                    match id {
-                        SEEK_BACK => seek(-SEEK_SECONDS * steps).ok(),
-                        SEEK_ON => seek(SEEK_SECONDS * steps).ok(),
-                        DARKER => change_brightness(-BRIGHTNESS_STEP * steps as i32).ok(),
-                        _ => change_brightness(BRIGHTNESS_STEP * steps as i32).ok(),
-                    };
+                    let (trigger, held) = if id <= SHIFT_UP { ("shift", VK_SHIFT) } else { ("ctrl", VK_CONTROL) };
+                    if let Some(action) = action(gestures, trigger) {
+                        turn(action, held, if id == SHIFT_UP || id == CTRL_UP { steps } else { -steps });
+                    }
                 }
                 (WM_TIMER, _) => {
                     KillTimer(None, timer).ok();
                     match std::mem::take(&mut presses) {
                         0 => {}
-                        1 => drop(toggle_mute()),
-                        2 => press(VK_MEDIA_NEXT_TRACK),
-                        _ => press(VK_MEDIA_PREV_TRACK),
+                        // The mute key itself is taken by the gesture, so mute through the sound settings.
+                        1 => drop(pc::toggle_mute(eRender)),
+                        2 => press_action(action(gestures, "double")),
+                        _ => press_action(action(gestures, "triple")),
                     }
                 }
                 _ => {}
@@ -206,7 +268,11 @@ impl Running {
 #[tauri::command(async)]
 pub fn knob_set(gestures: Vec<String>, knob: tauri::State<Knob>) -> std::result::Result<(), String> {
     let mut running = knob.0.lock().unwrap();
-    let adds_brightness = gestures.iter().any(|g| g == "brightness") && !running.gestures.iter().any(|g| g == "brightness");
+    if !gestures.iter().all(|g| valid(g)) {
+        return Err("Unknown knob gesture".to_string());
+    }
+    let brightens = |list: &[String]| list.iter().any(|g| g.ends_with("=brightness"));
+    let adds_brightness = brightens(&gestures) && !brightens(&running.gestures);
     if adds_brightness && monitors(|m| brightness(m).is_some()).unwrap_or(0) == 0 {
         return Err("Your main screen does not let programs change its brightness. Some monitors have a DDC/CI setting in their own menu that allows it".to_string());
     }
@@ -220,8 +286,13 @@ mod tests {
     #[test]
     fn nothing_is_registered_without_a_gesture() {
         assert!(hotkeys(&[]).is_empty());
-        assert!(hotkeys(&["unknown".to_string()]).is_empty());
-        assert_eq!(hotkeys(&["seek".to_string(), "taps".to_string()]).len(), 3);
+        assert_eq!(hotkeys(&["shift=seek".to_string(), "double=next".to_string()]).len(), 3);
+        for good in ["shift=zoom", "ctrl=brightness", "double=mic", "triple=open:C:\\Windows\\notepad.exe"] {
+            assert!(valid(good), "{good}");
+        }
+        for bad in ["", "shift", "shift=next", "double=seek", "double=open:C:\\x.bat", "hold=next"] {
+            assert!(!valid(bad), "{bad}");
+        }
     }
 
     // Reads only, changes nothing. Run by hand: cargo test -- --ignored
@@ -231,7 +302,7 @@ mod tests {
         println!("screens with brightness control: {:?}", monitors(|m| { println!("  range and value: {:?}", brightness(m)); brightness(m).is_some() }));
         println!("something to seek in: {:?}", Sessions::RequestAsync().and_then(|r| r.join()).and_then(|s| s.GetCurrentSession()).and_then(|s| s.GetTimelineProperties()).and_then(|t| t.Position()).map(|p| p.Duration / SECOND));
         let mut running = Running::default();
-        for list in [vec!["seek", "brightness", "taps"], vec!["taps"], vec![]] {
+        for list in [vec!["shift=seek", "ctrl=brightness", "double=next"], vec!["triple=previous"], vec![]] {
             let list: Vec<String> = list.into_iter().map(String::from).collect();
             assert_eq!(running.set(list.clone()), Ok(()), "{list:?}");
         }
@@ -242,20 +313,17 @@ mod tests {
     #[test]
     #[ignore]
     fn ctrl_and_the_knob_change_the_brightness() {
-        use windows::Win32::UI::Input::KeyboardAndMouse::VK_CONTROL;
         let value = || {
             let mut found = 0;
             monitors(|m| brightness(m).inspect(|b| found = b.1).is_some()).unwrap();
             found
         };
         let turn = |key| {
-            let input = |vk, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: flags, ..Default::default() } } };
-            let keys = [input(VK_CONTROL, Default::default()), input(key, Default::default()), input(key, KEYEVENTF_KEYUP), input(VK_CONTROL, KEYEVENTF_KEYUP)];
-            unsafe { SendInput(&keys, size_of::<INPUT>() as i32) };
+            press(&[VK_CONTROL, key]);
             std::thread::sleep(std::time::Duration::from_millis(700));
         };
         let mut running = Running::default();
-        running.set(vec!["brightness".to_string()]).unwrap();
+        running.set(vec!["ctrl=brightness".to_string()]).unwrap();
         let before = value();
         turn(VK_VOLUME_UP);
         let up = value();

@@ -25,15 +25,32 @@ The macOS and Linux versions have not been tried with a real keyboard yet.
 
 `npm start`, then open http://localhost:8765 and press **Connect keyboard**. This needs Node and Python.
 
-## Extras for the Womier L65
+## Extras
 
-Everything on the Extras tab is off until you switch it on.
+Everything here is off until you switch it on. *Windows* means only in the Windows app.
 
-- Battery level (2.4G only)
+Both keyboards, on the App tab:
+
+- Keep running next to the clock, and start with Windows (*Windows*)
+- Lighting per app: a profile while a game or program is in front (*Windows*)
+- Dim the lighting or turn it off at night
+- Notice when a new version is out: asks GitHub for the newest version number when the app starts
+
+Both keyboards, elsewhere:
+
+- Ready-made themes, and sharing a lighting profile as a line of text (Lighting tab)
+- Typing a text with one key (Macros tab). Not for passwords: anyone with the keyboard can read them
+
+Womier L65, on the Extras tab:
+
+- Battery level, and an alert when it is low (2.4G only; the alert *Windows*)
 - Knob: volume, or the key lighting
-- Knob gestures: Shift to skip in a song, Ctrl for screen brightness, press twice for the next track (Windows app only)
-- Music lighting (USB cable only; in Chrome or the Windows app)
+- Knob gestures: Shift or Ctrl with a turn, pressing twice or three times, each with an action you choose (*Windows*)
+- Live lighting (USB cable only, never saved on the keyboard): music, fire, rain, waves, and on *Windows* the colours of your screen
+- Status on the keys during live lighting: Caps Lock, muted microphone, volume, processor load, graphics card temperature (*Windows*)
 - Lighting back to the factory default
+
+Lighting per app and night work for the keyboard whose page is open. Each switch is saved by the keyboard, so the app switches only when something really changes.
 
 ## Good to know
 

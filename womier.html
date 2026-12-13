@@ -163,8 +163,9 @@
 
 <main id="extras-panel" role="tabpanel" hidden>
   <section class="card">
-    <h2>Battery level</h2>
-    <label class="check"><input id="battery-on" type="checkbox"> Show the battery level</label>
+    <h2>Battery</h2>
+    <label class="check"><input id="battery-on" type="checkbox"> Show the battery level at the top</label>
+    <label class="row">Alert me <select id="battery-alert"><option value="0">Never</option><option value="10">At 10%</option><option value="20">At 20%</option><option value="30">At 30%</option></select></label>
     <p id="battery-note" class="note"></p>
   </section>
   <section class="card">
@@ -174,17 +175,29 @@
   </section>
   <section class="card">
     <h2>Knob gestures</h2>
-    <label class="check"><input id="gesture-seek" type="checkbox"> Shift + turn: skip back or forward 5 seconds in the song or video</label>
-    <label class="check"><input id="gesture-brightness" type="checkbox"> Ctrl + turn: screen brightness</label>
-    <label class="check"><input id="gesture-taps" type="checkbox"> Press twice: next track. Three times: previous track. Once still mutes.</label>
+    <div id="gestures"></div>
     <p id="gesture-note" class="note"></p>
   </section>
   <section class="card">
-    <h2>Music lighting</h2>
-    <div class="choices"><button type="button" id="music-bars">Bars</button> <button type="button" id="music-pulse">Bass pulse</button></div>
-    <div class="row"><button type="button" id="music-rainbow">Rainbow</button> <label>or one colour <input id="music-colour" type="color" value="#00c2ff"></label></div>
-    <button type="button" id="music-toggle" class="primary">Start music lighting</button>
-    <p id="music-note" class="note"></p>
+    <h2>Live lighting</h2>
+    <div class="choices">
+      <button type="button" id="live-bars">Music bars</button> <button type="button" id="live-pulse">Music bass</button>
+      <button type="button" id="live-screen">Screen colours</button>
+      <button type="button" id="live-fire">Fire</button> <button type="button" id="live-rain">Rain</button> <button type="button" id="live-waves">Waves</button>
+      <button type="button" id="live-mine">My painted keys</button> <button type="button" id="live-dark">Dark</button>
+    </div>
+    <div id="music-colours" class="row"><button type="button" id="music-rainbow">Rainbow</button> <label>or one colour <input id="music-colour" type="color" value="#00c2ff"></label></div>
+    <div id="live-status">
+      <p class="note">Show on the keys as well:</p>
+      <label class="check"><input id="status-caps" type="checkbox"> Caps Lock: its key turns white</label>
+      <label class="check"><input id="status-mic" type="checkbox"> Microphone muted: M turns red</label>
+      <label class="check"><input id="status-volume" type="checkbox"> Volume: keys 1 to 0</label>
+      <label class="check"><input id="status-cpu" type="checkbox"> Processor load: keys Q to P</label>
+      <label class="check"><input id="status-gpu" type="checkbox"> Graphics card temperature: keys A to L</label>
+    </div>
+    <label class="check"><input id="live-auto" type="checkbox"> Start by itself when the cable is connected</label>
+    <button type="button" id="live-toggle" class="primary">Start live lighting</button>
+    <p id="live-note" class="note"></p>
   </section>
   <section class="card">
     <h2>Factory lighting</h2>

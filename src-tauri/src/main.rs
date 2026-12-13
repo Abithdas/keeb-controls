@@ -4,13 +4,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(windows)]
+mod background;
+#[cfg(windows)]
 mod knob;
 #[cfg(not(windows))]
 mod other_os;
 #[cfg(windows)]
+mod pc;
+#[cfg(windows)]
 mod sound;
 #[cfg(not(windows))]
-use other_os::{knob, sound};
+use other_os::{background, knob, pc, sound};
 
 use hidapi::{HidApi, HidDevice};
 use std::ffi::CString;
@@ -245,6 +249,18 @@ fn save_file(name: String, text: String, app: AppHandle) -> Result<String, Strin
     save_new(&app.path().download_dir().map_err(|e| e.to_string())?, &name, &text)
 }
 
+#[tauri::command]
+fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+// Always this one address; the page cannot choose another.
+#[tauri::command(async)]
+fn open_release_page() -> Result<(), String> {
+    const PAGE: &str = "https://github.com/Abithdas/keeb-controls/releases/latest";
+    pc::start(PAGE).then_some(()).ok_or_else(|| format!("Open this page yourself: {PAGE}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,20 +316,31 @@ mod tests {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Must come first: starting the app again only brings the running one forward.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| background::show(app)));
+    builder
         .manage(Links::default())
         .manage(Womier::default())
         .manage(sound::Sound::default())
         .manage(knob::Knob::default())
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::Destroyed = event {
-                end_live_colours(&window.state::<Womier>());
-            }
+        .manage(background::Background::default())
+        .setup(|app| {
+            background::setup(app);
+            Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } if background::hide_instead(window) => api.prevent_close(),
+            tauri::WindowEvent::Destroyed => end_live_colours(&window.state::<Womier>()),
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             hid_present, hid_open, hid_write, hid_close,
             womier_present, womier_open, womier_send, womier_receive, womier_close, save_file,
-            sound::audio_start, sound::audio_samples, sound::audio_stop, knob::knob_set
+            sound::audio_start, sound::audio_samples, sound::audio_stop, knob::knob_set,
+            app_version, open_release_page, background::background, background::set_background,
+            pc::front_app, pc::open_apps, pc::pick_program, pc::pc_status, pc::screen_colours, pc::notify
         ])
         .run(tauri::generate_context!())
         .expect("the app failed to start");

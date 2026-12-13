@@ -120,36 +120,14 @@ async function browserSound() {
 }
 export const openSound = () => (window.__TAURI__?.core ? desktopSound(window.__TAURI__.core) : browserSound());
 
-// A worker keeps the beat, because timers on the page itself slow down while its window is hidden.
-function pageTicker(onTick) {
-  const worker = new Worker(new URL('./ticker.js', import.meta.url));
-  worker.onmessage = onTick;
-  return () => worker.terminate();
-}
-
-// Sends frames until stopped. `options()` is read for every frame, so changes show at once.
-export function startMusic({ womier, sound, options, onEnd, ticker = pageTicker }) {
+// Music as a source for live lighting. `options()` is read for every frame, so changes show at once.
+export function musicSource(sound, options) {
   const level = createLevels();
-  let sending = false;
-  let running = true;
-  async function stop(error) {
-    if (!running) return;
-    running = false;
-    stopTicker();
-    await Promise.allSettled([sound.stop(), womier.stopLive()]);
-    onEnd(error);
-  }
-  const stopTicker = ticker(async () => {
-    if (sending || !running) return; // a slow keyboard drops frames instead of falling behind
-    sending = true;
-    try {
-      const frame = musicFrame(level(spectrum(await sound.read(), sound.rate)), options());
-      if (running) await womier.live(frame);
-    } catch (error) {
-      await stop(error);
-    }
-    sending = false;
-  });
-  sound.onend = () => stop();
-  return () => stop();
+  const source = {
+    frame: async () => musicFrame(level(spectrum(await sound.read(), sound.rate)), options()),
+    stop: () => sound.stop(),
+    onend() {},
+  };
+  sound.onend = () => source.onend();
+  return source;
 }

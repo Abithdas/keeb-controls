@@ -7,6 +7,7 @@ import { withEntry, withLayer } from './ui-remap.js';
 import { createKeysTab } from './ui-keys.js';
 import { createMacrosTab } from './ui-macros.js';
 import { createSettingsTab } from './ui-settings.js';
+import { createAppTab } from './app-tab.js';
 import { createHistory, lightingOnly, saveProfile, loadProfiles, exportProfiles, importProfiles } from './history.js';
 import { validateState } from './protocol.js';
 import { EFFECTS, effectInfo, KEYS, CUSTOM } from './keyboard.js';
@@ -24,6 +25,7 @@ let backup = null; // the stored backup, parsed
 const BACKUP_KEY = 'rogue65.backup';
 let tab = 'lighting';
 const KEYS_PER_LAYER = 75;
+const NIGHT_PERCENT = 15;
 const SHOWN = KEYS.map(k => k.index); // only these slots are drawn and paintable
 const keysTab = createKeysTab({
   $,
@@ -63,6 +65,34 @@ const macrosTab = createMacrosTab({
       next.macros[slot] = { events };
       return next;
     })),
+  },
+});
+
+const putLighting = light => {
+  validateState(light);
+  return controller.apply(light);
+};
+const appTab = createAppTab({
+  $,
+  host: {
+    keyboard: 'rogue65', run,
+    ready: () => Boolean(controller),
+    profiles: () => Object.fromEntries(Object.entries(loadProfiles(localStorage)).map(([name, state]) => [name, lightingOnly(state)])),
+    lighting: () => lightingOnly(history.current),
+    apply: async light => { await putLighting(light); render(); },
+    night({ effect, keys }, mode) {
+      if (mode === 'off') return { effect: { ...effect, mode: 0, color: 0 }, keys };
+      return {
+        effect: { ...effect, brightness: Math.min(effect.brightness, 1), v: Math.min(effect.v, percentToValue(NIGHT_PERCENT)) },
+        keys: keysPercent(keys, SHOWN) > NIGHT_PERCENT ? scaleKeys(keys, NIGHT_PERCENT, SHOWN) : keys,
+      };
+    },
+    paint: colour => edit((effect, state) => {
+      for (const key of KEYS) state.keys[key.index] = colour(key);
+      effect.mode = CUSTOM;
+    }),
+    profileFile: name => JSON.stringify({ [name]: lightingOnly(loadProfiles(localStorage)[name]) }),
+    importFile: text => importProfiles(localStorage, text, validateState),
   },
 });
 
@@ -112,6 +142,7 @@ function render() {
   $('keys-panel').hidden = !connected || tab !== 'keys';
   $('macros-panel').hidden = !connected || tab !== 'macros';
   $('settings-panel').hidden = !connected || tab !== 'settings';
+  appTab.panel.hidden = !connected || tab !== 'app';
   $('tabs').hidden = !connected;
   $('backup-bar').hidden = !connected;
   for (const el of $('tabs').children) el.setAttribute('aria-selected', el.dataset.tab === tab);
@@ -128,6 +159,7 @@ function render() {
   $('redo').disabled = !connected || !history.canRedo;
   $('restore').disabled = !connected || !history.original;
   renderProfiles();
+  appTab.render();
   drawBoard();
   if (!connected || !state) return;
 
@@ -173,7 +205,7 @@ function render() {
 // One board for every tab; what it shows depends on the open tab.
 function drawBoard() {
   const state = history?.current;
-  $('shared-board').hidden = !controller || !state || tab === 'settings';
+  $('shared-board').hidden = !controller || !state || tab === 'settings' || tab === 'app';
   if (!state || $('shared-board').hidden) return;
   const { effect, keys } = state;
   const info = effectInfo(effect.mode);
@@ -220,11 +252,7 @@ function drawBoard() {
 }
 
 function applyProfile(state) {
-  return run(async () => {
-    const light = lightingOnly(state); // profiles saved by older versions may carry more
-    validateState(light);
-    await controller.apply(light);
-  });
+  return run(() => putLighting(lightingOnly(state))); // profiles saved by older versions may carry more
 }
 
 async function saveCurrentAs(name) {

@@ -2,6 +2,7 @@ import { ask } from './platform.js';
 import { describeEvent, inputFromEvent, eventsFromInput, MAX_DELAY } from './macro-record.js';
 import { MACRO_BYTES, macroUsedBytes } from './macros.js';
 import { PRESETS } from './macro-presets.js';
+import { textEvents } from './text-macro.js';
 
 // The Macros tab. Edits stay in a draft until "Save to keyboard", so each save is one write and one undo step.
 // `memory` is the keyboard's macro space: how big it is and how much a set of macros takes.
@@ -105,6 +106,24 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
     $('macro-preset-note').hidden = false;
     render();
   };
+
+  const typed = Object.assign(document.createElement('textarea'), { rows: 2, placeholder: 'Text to type, e.g. a common reply', ariaLabel: 'Text to type' });
+  const textNote = Object.assign(document.createElement('p'), { className: 'note', textContent: 'For a US keyboard layout, with Caps Lock off. Not for passwords: anyone with the keyboard can read them.' });
+  const textRow = Object.assign(document.createElement('div'), { className: 'row text-macro' });
+  textRow.append(typed, button('Add text as key presses', () => {
+    stopRecording();
+    try {
+      draft = [...draft, ...textEvents(typed.value)];
+    } catch (error) {
+      textNote.textContent = `${error.message}.`;
+      return;
+    }
+    if (!typed.value) return;
+    textNote.textContent = 'Added. Press Save to keyboard to store it.';
+    typed.value = '';
+    touch();
+  }));
+  $('macro-preset-note').after(textRow, textNote);
 
   $('macro-record').onclick = () => {
     if (log) stopRecording(); else log = [];
