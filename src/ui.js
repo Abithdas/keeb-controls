@@ -12,7 +12,7 @@ import { labelGroups, showConnection } from './connections.js';
 import { createHistory, lightingOnly, saveProfile, loadProfiles, deleteProfile, exportProfiles, importProfiles } from './history.js';
 import { validateState } from './protocol.js';
 import { choices, fillSelect, buildKeys, drawKey, paintByDragging, setRange, profileList, paintColours } from './dom.js';
-import { createMenu, createViews, toast } from './shell.js';
+import { createMenu, createViews, toast, undoShortcuts, connectionStatus } from './shell.js';
 import { EFFECTS, effectInfo, KEYS, CUSTOM } from './keyboard.js';
 import { rgbToHex, hexToRgb, hexToHsv, hsvToHex, valueToPercent, percentToValue, keysPercent, scaleKeys } from './color.js';
 
@@ -25,8 +25,11 @@ let history = null; // kept across reconnects so undo and the original survive a
 let info = null;
 let backup = null; // the stored backup, parsed
 const BACKUP_KEY = 'rogue65.backup';
-let tab = 'lighting';
 const menu = createMenu(() => { tab = menu.tab; render(); });
+let { tab } = menu;
+const status = connectionStatus({ connected: () => controller && 'Connected by cable', saving: () => controller.saving });
+// What the page shows: edits are in it at once, before the keyboard has saved them.
+const shown = () => controller?.shown ?? history;
 const views = createViews($('lighting-panel'), () => render());
 const KEYS_PER_LAYER = 75;
 const NIGHT_PERCENT = 15;
@@ -34,7 +37,7 @@ const SHOWN = KEYS.map(k => k.index); // only these slots are drawn and paintabl
 const keysTab = createKeysTab({
   $,
   host: {
-    state: () => history?.current,
+    state: () => shown()?.current,
     backupState: () => backup?.state,
     redrawBoard: () => drawBoard(),
     resetLayer: (layer, source = backup.state) => run(() => controller.apply(s => withLayer(s, source, layer))),
@@ -44,7 +47,7 @@ const keysTab = createKeysTab({
 const settingsTab = createSettingsTab({
   $,
   host: {
-    state: () => history?.current,
+    state: () => shown()?.current,
     info: () => info,
     fail: error => { showError(error); },
     refreshInfo: () => run(async () => { info = await readInfo(device); }),
@@ -63,7 +66,7 @@ const macrosTab = createMacrosTab({
   $,
   host: {
     redrawBoard: () => drawBoard(),
-    state: () => history?.current,
+    state: () => shown()?.current,
     save: (slot, events) => run(() => controller.apply(s => {
       const next = structuredClone(s);
       next.macros[slot] = { events };
@@ -82,7 +85,7 @@ const appTab = createAppTab({
     keyboard: 'rogue65', run,
     ready: () => Boolean(controller),
     profiles: () => Object.fromEntries(Object.entries(loadProfiles(localStorage)).map(([name, state]) => [name, lightingOnly(state)])),
-    lighting: () => lightingOnly(history.current),
+    lighting: () => lightingOnly(shown().current),
     apply: async light => { await putLighting(light); render(); },
     night({ effect, keys }, mode) {
       if (mode === 'off') return { effect: { ...effect, mode: 0, color: 0 }, keys };
@@ -112,7 +115,9 @@ async function run(action, { quiet = false } = {}) {
   if (!quiet) $('banner').hidden = true;
   let ok = true;
   try {
-    await action();
+    const job = action();
+    if (controller?.saving) render();
+    await job;
   } catch (error) {
     showError(error);
     ok = false;
@@ -133,15 +138,17 @@ const edit = change => run(() => controller.apply(state => {
 function render() {
   const connected = Boolean(controller);
   showConnection(connected ? 'cable' : '');
-  const state = history?.current;
+  const now = shown();
+  const state = now?.current;
   menu.show(connected);
+  status.render();
   $('backup-note').textContent = backup
     ? `Taken ${new Date(backup.createdAt).toLocaleString()} (firmware ${backup.firmware}).`
     : 'No backup yet.';
   $('backup-restore').disabled = !backup;
   $('connect').textContent = connected ? 'Reconnect' : 'Connect';
-  $('undo').disabled = !connected || !history.canUndo;
-  $('redo').disabled = !connected || !history.canRedo;
+  $('undo').disabled = !connected || !now.canUndo;
+  $('redo').disabled = !connected || !now.canRedo;
   $('restore').disabled = !connected || !history.original;
   renderProfiles();
   appTab.render();
@@ -189,7 +196,7 @@ function renderLighting({ effect, keys }) {
 
 // One board for every tab; what it shows depends on the open tab.
 function drawBoard() {
-  const state = history?.current;
+  const state = shown()?.current;
   $('shared-board').hidden = controller ? !['lighting', 'keys', 'macros'].includes(tab) : tab === 'app';
   if ($('shared-board').hidden) return;
   if (!controller || !state) {
@@ -227,8 +234,8 @@ function applyProfile(state) {
 }
 
 async function saveCurrentAs(name) {
-  if (name in loadProfiles(localStorage) && !await ask(`Replace the profile "${name}"?`)) return;
-  const { effect, keys } = history.current; // lighting only: loading a profile never remaps keys
+  if (Object.hasOwn(loadProfiles(localStorage), name) && !await ask(`Replace the profile “${name}”?`, 'Replace')) return;
+  const { effect, keys } = shown().current; // lighting only: loading a profile never remaps keys
   saveProfile(localStorage, name, { effect, keys });
   toast(`Saved as ${name}.`);
 }
@@ -242,12 +249,12 @@ function renderProfiles() {
   $('profiles-none').hidden = profiles.length > 0;
   profileList($('profiles'), profiles.map(([name]) => name), {
     use: name => applyProfile(loadProfiles(localStorage)[name]),
-    remove: async name => { if (await ask(`Delete the profile "${name}"?`)) run(() => deleteProfile(localStorage, name)); },
+    remove: async name => { if (await ask(`Delete the profile “${name}”?`, 'Delete')) run(() => deleteProfile(localStorage, name)); },
   });
 }
 
 // Pointer painting is handled on the board; a click with detail 0 came from the keyboard.
-async function pressKey(key, event) {
+function pressKey(key, event) {
   if (!controller) return;
   if (tab === 'lighting') {
     if (views.current !== 'view-paint') toast('To colour single keys, open Paint keys.');
@@ -255,10 +262,9 @@ async function pressKey(key, event) {
   }
   else if (tab === 'keys') keysTab.pick(key);
   else if (tab === 'macros') {
-    const found = history.current.keymap?.flat().find((e, i) => e.type === 96 && i % KEYS_PER_LAYER === key.index);
-    if (!found || !history.current.macros || found.value1 >= history.current.macros.length) return;
-    if (macrosTab.dirty && !await ask('Discard the unsaved changes to this macro?')) return;
-    macrosTab.select(found.value1);
+    const { keymap, macros } = shown().current;
+    const found = keymap?.flat().find((e, i) => e.type === 96 && i % KEYS_PER_LAYER === key.index);
+    if (found && macros && found.value1 < macros.length) macrosTab.open(found.value1);
   }
 }
 
@@ -288,6 +294,7 @@ async function openKeyboard(ask) {
     await openKeyboardNow(ask);
   } finally {
     connecting = false;
+    status.say();
   }
 }
 
@@ -298,6 +305,7 @@ async function openKeyboardNow(ask) {
   }
   const next = await connect(navigator.hid, { ask });
   if (!next) return;
+  status.say('Reading the keyboard…');
   try {
     info = await readInfo(next);
     const options = { backupRequired: true, firmware: info.firmware };
@@ -319,7 +327,6 @@ async function openKeyboardNow(ask) {
   device = next;
   device.onDisconnect = () => {
     device = controller = null;
-    $('status').textContent = 'Not connected';
     toast('Keyboard disconnected.', { warn: true });
     render();
   };
@@ -329,7 +336,6 @@ async function openKeyboardNow(ask) {
     clearTimeout(pending);
     pending = setTimeout(() => controller && run(() => controller.refresh(), { quiet: true }), 300);
   };
-  $('status').textContent = 'Connected by cable';
 }
 
 $('connect').onclick = () => run(() => openKeyboard(true));
@@ -355,7 +361,7 @@ $('backup-export').onclick = () => { if (backup) download('rogue65-backup.json',
 async function restore(parsed) {
   const warnings = backupWarnings(parsed.state);
   const extra = warnings.length ? ['', '', 'Warning:', ...warnings.map(w => `- ${w}`)].join('\n') : '';
-  if (!await ask(`Restore this backup? The keyboard is changed to match it. You can undo this.${extra}`)) return;
+  if (!await ask(`Restore this backup? The keyboard is changed to match it. You can undo this.${extra}`, 'Restore')) return;
   const { warning } = await controller.restoreBackup(parsed);
   toast(warning || 'Backup restored.', { warn: Boolean(warning) });
 }
@@ -369,14 +375,7 @@ $('backup-import').onchange = () => run(async () => {
 $('undo').onclick = () => run(() => controller.undo());
 $('redo').onclick = () => run(() => controller.redo());
 $('restore').onclick = () => run(() => controller.restoreOriginal());
-window.addEventListener('keydown', event => {
-  if (!controller || !(event.ctrlKey || event.metaKey) || event.target.matches?.('input:not([type=range]):not([type=checkbox]):not([type=color]), textarea, select') || macrosTab.recording) return;
-  const key = event.key.toLowerCase();
-  const redo = key === 'y' || (key === 'z' && event.shiftKey);
-  if (!redo && key !== 'z') return;
-  event.preventDefault();
-  run(() => (redo ? controller.redo() : controller.undo()));
-});
+undoShortcuts({ ready: () => controller && !macrosTab.recording, undo: () => $('undo').click(), redo: () => $('redo').click() });
 
 // "change" fires when a slider or colour picker is released, so each adjustment is one write.
 for (const name of ['brightness', 'speed']) {
@@ -412,7 +411,9 @@ $('export').onclick = () => download('rogue65-profiles.json', exportProfiles(loc
 $('import').onchange = () => run(async () => {
   const [file] = $('import').files;
   $('import').value = '';
-  if (file) importProfiles(localStorage, await file.text(), validateState);
+  if (!file) return;
+  importProfiles(localStorage, await file.text(), validateState);
+  toast('Profiles added.');
 });
 
 try { backup = parseBackup(localStorage.getItem(BACKUP_KEY) ?? ''); } catch { backup = null; }
@@ -425,6 +426,6 @@ if (navigator.hid) {
 }
 if (!navigator.hid) {
   $('connect').disabled = $('guide-connect').disabled = true;
-  $('status').textContent = 'Use Chrome or Edge on a desktop computer.';
+  status.say('Use Chrome or Edge on a desktop computer.');
 }
 render();

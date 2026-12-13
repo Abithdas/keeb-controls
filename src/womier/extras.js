@@ -176,7 +176,7 @@ export function createExtrasTab({ $, host }) {
 
   // Lighting reset
   $('lighting-factory').onclick = async () => {
-    if (await ask('Put the effect, its colours and the side light back to the factory default? Your painted key colours, keys and macros stay. You can undo this.')) host.resetLighting();
+    if (await ask('Put the effect, its colours and the side light back to the factory default? Your painted key colours, keys and macros stay. You can undo this.', 'Reset lighting')) host.resetLighting();
   };
 
   function render() {

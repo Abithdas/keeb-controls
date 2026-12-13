@@ -56,9 +56,15 @@ export function toast(text, { warn = false } = {}) {
 // The side menu. Each button's data-tab belongs to the <main> with that data-panel.
 export function createMenu(changed) {
   const menu = document.getElementById('tabs');
-  let tab = menu.querySelector('[data-tab]').dataset.tab;
-  const open = next => { tab = next; changed(); };
   const buttons = () => [...menu.querySelectorAll('[data-tab]')];
+  // The open page is in the address, so a reload comes back to it.
+  const asked = location.hash.slice(1);
+  let tab = Object.hasOwn(ICONS, asked) && (asked === 'app' || asked === 'automation' || document.getElementById(`tab-${asked}`)) ? asked : buttons()[0].dataset.tab;
+  const open = next => {
+    tab = next;
+    window.history.replaceState(null, '', `#${next}`);
+    changed();
+  };
   menu.addEventListener('click', event => {
     const button = event.target.closest('[data-tab]');
     if (button) open(button.dataset.tab);
@@ -120,3 +126,28 @@ export function createViews(panel, changed = () => {}) {
 for (const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon));
 export const fillRange = el => el.style.setProperty('--done', `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
 document.addEventListener('input', event => { if (event.target.type === 'range') fillRange(event.target); });
+
+// Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, except while typing in a field or answering a question.
+export function undoShortcuts({ ready, undo, redo }) {
+  window.addEventListener('keydown', event => {
+    if (!(event.ctrlKey || event.metaKey) || !ready() || document.querySelector('dialog[open]')) return;
+    if (event.target.matches?.('input:not([type=range]):not([type=checkbox]):not([type=color]), textarea, select')) return;
+    const key = event.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    event.preventDefault();
+    (key === 'y' || event.shiftKey ? redo : undo)();
+  });
+}
+
+// What the side menu says about the connection. `note` is for a moment, e.g. while the keyboard is being read.
+export function connectionStatus({ connected, saving }) {
+  let note = '';
+  const render = () => {
+    const text = note || (!connected() ? 'Not connected' : saving() ? 'Saving…' : connected());
+    const line = document.getElementById('status');
+    if (line.textContent !== text) line.textContent = text;
+  };
+  // Closing the page now would lose what is still on its way to the keyboard.
+  window.addEventListener('beforeunload', event => { if (connected() && saving()) event.preventDefault(); });
+  return { render, say(text = '') { note = text; render(); } };
+}

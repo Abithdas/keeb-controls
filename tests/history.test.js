@@ -98,3 +98,15 @@ test('imported profiles keep only lighting, never key maps, macros or sleep', ()
   importProfiles(store, JSON.stringify({ shared: { ...light, keymap: [[], []], macros: [], sleep: 5 } }));
   assert.deepEqual(loadProfiles(store).shared, light);
 });
+
+test('undo steps are limited, and a fork changes nothing until it is adopted', () => {
+  const h = createHistory({ n: 0 });
+  for (let n = 1; n <= 250; n++) h.commit({ n });
+  const fork = h.fork();
+  for (let i = 0; i < 300; i++) fork.undo();
+  assert.deepEqual(fork.current, { n: 50 });
+  assert.deepEqual(h.current, { n: 250 });
+  h.adopt(fork);
+  assert.deepEqual(h.current, { n: 50 });
+  assert.deepEqual(h.peekRedo(), { n: 51 });
+});

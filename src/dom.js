@@ -31,9 +31,11 @@ export function fillSelect(select, first, names) {
   select.value = names.includes(chosen) ? chosen : '';
 }
 
-// A slider and the number behind it.
+// A slider and the number behind it. While it is being dragged, a save that ends meanwhile does not move it.
 export function setRange(el, value, text = value) {
+  if (el.matches(':active') && Number(el.value) !== Number(value)) return;
   el.value = value;
+  write(el, 'ariaValueText', String(text));
   write(el.nextElementSibling, 'textContent', String(text));
   fillRange(el);
 }
@@ -60,14 +62,27 @@ export function paintColours(parent, field) {
   draw();
 }
 
-// The board: one button per key, placed by the key's x, y and w.
+// The board: one button per key, placed by the key's x, y and w. Tab reaches the board once; the arrow keys move over it.
 export function buildKeys(board, keys, onClick) {
   board.replaceChildren(...keys.map(key => {
     const el = Object.assign(document.createElement('button'), { type: 'button', className: 'key', key, onclick: event => onClick(key, event) });
     el.append(document.createElement('span'), document.createElement('small'));
+    el.tabIndex = -1;
     for (const [name, value] of [['--x', key.x], ['--y', key.y], ['--w', key.w]]) el.style.setProperty(name, value);
     return el;
   }));
+  const all = [...board.children];
+  all[0].tabIndex = 0;
+  board.addEventListener('focusin', event => all.forEach(el => { el.tabIndex = el === event.target ? 0 : -1; }));
+  board.addEventListener('keydown', event => {
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    const from = event.target.key;
+    if (!move || !from) return;
+    event.preventDefault();
+    const middle = key => key.x + key.w / 2;
+    const ahead = ({ key }) => (move[1] ? key.y === from.y + move[1] : key.y === from.y && (key.x - from.x) * move[0] > 0);
+    all.filter(ahead).sort((a, b) => Math.abs(middle(a.key) - middle(from)) - Math.abs(middle(b.key) - middle(from)))[0]?.focus();
+  });
 }
 
 // `light` is the key's colour, or '' when it is dark.
@@ -82,7 +97,7 @@ export function drawKey(el, { label, small = '', title = label, light = '', clas
   write(little, 'textContent', small);
   write(el, 'title', title);
   write(el, 'className', ['key', el.key.label === 'Knob' && 'round', ...classes].filter(Boolean).join(' '));
-  if (el.light !== light) lightKey(el, light);
+  if (el.light !== light && !el.painting) lightKey(el, light);
 }
 export function lightKey(el, light) {
   el.light = light;
@@ -98,7 +113,14 @@ export function paintByDragging(board, { active, colour, done, cancelled }) {
     const el = document.elementFromPoint(x, y)?.closest('.key');
     if (!el || keys.has(el.key)) return;
     keys.add(el.key);
+    el.painting = true; // a save that ends during the drag leaves the fresh paint alone
     lightKey(el, colour());
+  };
+  const end = () => {
+    const painted = keys;
+    keys = null;
+    for (const el of board.children) el.painting = false;
+    return painted;
   };
   board.addEventListener('pointerdown', event => {
     if (event.button !== 0 || !active()) return;
@@ -116,9 +138,9 @@ export function paintByDragging(board, { active, colour, done, cancelled }) {
     last = { x: event.clientX, y: event.clientY };
   });
   window.addEventListener('pointerup', () => {
-    const painted = keys;
-    keys = null;
-    if (painted?.size) done([...painted]);
+    if (!keys) return;
+    const painted = end();
+    if (painted.size) done([...painted]);
   });
-  window.addEventListener('pointercancel', () => { if (keys) { keys = null; cancelled(); } });
+  window.addEventListener('pointercancel', () => { if (keys) { end(); cancelled(); } });
 }

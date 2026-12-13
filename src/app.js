@@ -1,6 +1,7 @@
 import { encode, decode, readRequests, normalise, replyCommand } from './protocol.js';
 import { keymapReadRequests, decodeKeymap, describeEntry } from './keymap.js';
 import { infoRequest, decodeInfo, resetWrite, confirmReset } from './settings.js';
+import { createEdits } from './edits.js';
 import { macroReadRequests, decodeMacroArea, decodeMacros } from './macros.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -15,6 +16,7 @@ export async function readState(device, { keymap = false, macros = false, sleep 
 }
 
 // Runs every keyboard operation one at a time. History moves only after the keyboard accepts a write.
+// Changes to the state go through `edits`, so they show at once and are saved together.
 export function createController({ device, history, backupRequired = false, firmware = null }) {
   let backedUp = !backupRequired;
   let queue = Promise.resolve();
@@ -83,29 +85,29 @@ export function createController({ device, history, backupRequired = false, firm
     }
   }
 
-  const change = async requested => {
-    const next = normalise(requested, history.current);
-    if (!unsure && same(next, history.current)) return;
-    await write(next);
-    if (!same(next, history.current)) history.commit(next);
-  };
-
-  const step = (peek, move) => async () => {
-    const target = history[peek]();
-    if (!target) return;
-    await write(target);
-    history[move]();
+  const allowed = () => { if (!backedUp) throw new Error('Take a backup first'); };
+  const edits = createEdits({
+    history,
+    enqueue,
+    async save(next) { if (unsure || !same(next, history.current)) await write(next); },
+  });
+  const commit = (h, requested) => {
+    const next = normalise(requested, h.current);
+    if (!same(next, h.current)) h.commit(next);
   };
 
   return {
+    get shown() { return edits.shown; },
+    get saving() { return edits.saving; },
     // `next` is a state, or a function that edits a copy of the state current at write time.
-    apply: next => enqueue(() => change(typeof next === 'function' ? next(history.current) : next), { gated: true }),
-    undo: () => enqueue(step('peekUndo', 'undo'), { gated: true }),
-    redo: () => enqueue(step('peekRedo', 'redo'), { gated: true }),
-    restoreOriginal: () => enqueue(() => {
-      if (!history.original) throw new Error('There is no original snapshot to restore');
-      return change(history.original);
-    }, { gated: true }),
+    apply: next => edits.add(h => { allowed(); commit(h, typeof next === 'function' ? next(h.current) : next); }),
+    undo: () => edits.add(h => { allowed(); h.undo(); }),
+    redo: () => edits.add(h => { allowed(); h.redo(); }),
+    restoreOriginal: () => edits.add(h => {
+      allowed();
+      if (!h.original) throw new Error('There is no original snapshot to restore');
+      commit(h, h.original);
+    }),
     markBackedUp: () => { backedUp = true; },
     // Wipes the keyboard. Only the typed word RESET gets this far; the state is then unknown until refresh().
     factoryReset: text => enqueue(async () => {
@@ -114,12 +116,12 @@ export function createController({ device, history, backupRequired = false, firm
       await device.send([resetWrite()], { replyFor: replyCommand });
     }, { gated: true }),
     // One undoable step. A backup from other firmware still applies, with a warning.
-    restoreBackup: backup => enqueue(async () => {
-      await change(backup.state);
+    async restoreBackup(backup) {
+      await edits.add(h => commit(h, backup.state));
       return backup.firmware !== firmware
         ? { warning: `This backup came from firmware ${backup.firmware}; the connected keyboard has ${firmware}` }
         : {};
-    }),
+    },
     // Reads the keyboard and records anything that differs, e.g. an Fn shortcut.
     refresh: () => enqueue(async () => {
       const state = await readState(device, { keymap: Boolean(history.current.keymap), macros: Boolean(history.current.macros), sleep: history.current.sleep != null });

@@ -12,7 +12,7 @@ export function createSettingsTab({ $, host }) {
   const choice = $('sleep-choice');
   choice.replaceChildren(
     ...SLEEP_PRESETS.map(p => Object.assign(document.createElement('option'), { value: p.seconds, textContent: p.label })),
-    Object.assign(document.createElement('option'), { value: 'custom', textContent: 'Custom...' }));
+    Object.assign(document.createElement('option'), { value: 'custom', textContent: 'Custom…' }));
 
   function render() {
     const info = host.info();
@@ -37,13 +37,13 @@ export function createSettingsTab({ $, host }) {
     host.setSleep(seconds);
   };
   $('macros-clear-all').onclick = async () => {
-    if (await ask('Remove every macro from the keyboard? You can undo this.')) host.clearMacros();
+    if (await ask('Remove every macro from the keyboard? You can undo this.', 'Remove macros')) host.clearMacros();
   };
   $('reset-text').oninput = render;
   $('reset-go').onclick = async () => {
     const text = $('reset-text').value;
     if (!confirmReset(text)) return;
-    if (!await ask('Reset the whole keyboard to factory settings now?')) return;
+    if (!await ask('Reset the whole keyboard to factory settings now?', 'Reset keyboard')) return;
     $('reset-text').value = '';
     await host.factoryReset(text);
     render();

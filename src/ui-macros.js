@@ -21,9 +21,15 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
     render();
   }
 
+  // Opening another macro never throws away unsaved changes without asking.
+  async function open(n) {
+    if (n === slot && !log) return;
+    if ((dirty || log?.length) && !await ask(`Discard the unsaved changes to macro ${slot}?`, 'Discard')) return;
+    select(n);
+  }
+
   function button(text, onClick, extra = {}) {
-    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick: onClick, ...extra });
-    return b;
+    return Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick: onClick, ...extra });
   }
 
   function render() {
@@ -32,12 +38,16 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
     $('macro-unavailable').hidden = ok;
     $('macro-layout').hidden = !ok;
     if (!ok) return;
-    $('macro-slots').replaceChildren(...state.macros.map((m, n) => {
-      const b = button('', () => select(n), { });
-      b.setAttribute('aria-pressed', n === slot);
-      b.append(`Macro ${n}`, Object.assign(document.createElement('small'), { textContent: m.events.length ? `${m.events.length} events` : 'empty' }));
-      return b;
-    }));
+    const slots = $('macro-slots');
+    while (slots.children.length < state.macros.length) {
+      const n = slots.children.length;
+      slots.append(button(`Macro ${n}`, () => open(n)));
+      slots.lastElementChild.append(document.createElement('small'));
+    }
+    state.macros.forEach((m, n) => {
+      slots.children[n].setAttribute('aria-pressed', n === slot);
+      slots.children[n].lastElementChild.textContent = m.events.length ? `${m.events.length} events` : 'Empty';
+    });
     $('macro-title').textContent = `Macro ${slot}${dirty ? ', not saved yet' : ''}`;
     $('macro-events').hidden = !draft.length;
     $('macro-empty').hidden = draft.length > 0 || Boolean(log);
@@ -54,7 +64,7 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
   function row(e, i) {
     const tr = document.createElement('tr');
     const cell = (...kids) => { const td = document.createElement('td'); td.append(...kids); return td; };
-    const delay = Object.assign(document.createElement('input'), { type: 'number', min: 0, max: MAX_DELAY, value: e.delay });
+    const delay = Object.assign(document.createElement('input'), { type: 'number', min: 0, max: MAX_DELAY, value: e.delay, ariaLabel: `Wait after event ${i + 1}, in milliseconds` });
     delay.onchange = () => { e.delay = Math.max(0, Math.min(MAX_DELAY, Number.parseInt(delay.value, 10) || 0)); touch(); };
     const action = e.type === 3 || e.type === 4 ? 'Scroll' : e.down ? 'Press' : 'Release';
     tr.append(
@@ -99,7 +109,7 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
     const preset = PRESETS[$('macro-preset').value];
     $('macro-preset').value = '';
     if (!preset) return;
-    if (draft.length && !await ask(`Replace the events in macro ${slot} with "${preset.name}"?`)) return;
+    if (draft.length && !await ask(`Replace the events in macro ${slot} with “${preset.name}”?`, 'Replace')) return;
     stopRecording();
     draft = structuredClone(preset.events);
     dirty = true;
@@ -138,8 +148,7 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
   };
 
   return {
-    select,
-    get dirty() { return dirty; },
+    open,
     get recording() { return Boolean(log); },
     get slot() { return slot; },
     render() {

@@ -10,7 +10,8 @@
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .12s; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { height: 100%; }
+html, body { height: 100%; overscroll-behavior: none; }
+button, a, select, input, label { touch-action: manipulation; }
 body { margin: 0; display: grid; grid-template-columns: 208px minmax(0, 1fr); background: var(--bg); color: var(--text); font: 13px/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif; user-select: none; -webkit-font-smoothing: antialiased; }
 h1, h2, h3, h4, p, ol { margin: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

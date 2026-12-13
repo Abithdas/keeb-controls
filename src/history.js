@@ -2,18 +2,19 @@ const KEY = 'rogue65.profiles';
 const copy = v => structuredClone(v);
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-export function createHistory(initial = null) {
-  const original = copy(initial);
-  let current = copy(initial);
-  let past = [];
-  let future = [];
+const STEPS = 200; // undo steps kept
+
+export const createHistory = (initial = null) => from({ original: copy(initial), current: copy(initial), past: [], future: [] });
+
+// States are never changed once they are in here, so a fork can share them.
+function from({ original, current, past, future }) {
   return {
     get current() { return copy(current); },
     get original() { return copy(original); },
     get canUndo() { return past.length > 0; },
     get canRedo() { return future.length > 0; },
     commit(state) {
-      if (current !== null) past.push(current);
+      if (current !== null) past = [...past, current].slice(-STEPS);
       current = copy(state);
       future = [];
     },
@@ -29,6 +30,10 @@ export function createHistory(initial = null) {
       past.push(current);
       current = future.pop();
     },
+    // A copy to try edits on, and taking its result over.
+    fork: () => from({ original, current, past: [...past], future: [...future] }),
+    adopt(fork) { ({ current, past, future } = fork.parts()); },
+    parts: () => ({ current, past, future }),
   };
 }
 

@@ -11,7 +11,7 @@ import { createAppTab } from '../app-tab.js';
 import { labelGroups, showConnection } from '../connections.js';
 import { createHistory } from '../history.js';
 import { choices, fillSelect, buildKeys, drawKey, paintByDragging, setRange, profileList, paintColours } from '../dom.js';
-import { createMenu, createViews, toast } from '../shell.js';
+import { createMenu, createViews, toast, undoShortcuts, connectionStatus } from '../shell.js';
 import { createPicker } from '../ui-picker.js';
 import { rgbToHex, hexToRgb, keysPercent, scaleKeys } from '../color.js';
 
@@ -22,7 +22,7 @@ const RAINBOW = 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)';
 const LAYER_NOTES = [
   'What each key does on its own.',
   'What each key does while you hold Fn.',
-  'What each key does while you hold a key set to "Hold for Fn 2".',
+  'What each key does while you hold a key set to “Hold for Fn 2”.',
   'What each key does when tapped quickly. Needs a tap time in Settings.',
 ];
 
@@ -32,11 +32,15 @@ let history = null; // kept across reconnects, so undo survives a replug
 let device = null;
 let busy = 0; // actions still talking to the keyboard
 let backup = null;
-let tab = 'lighting';
+let tab;
 let layer = 0;
 let target = null; // the key being changed on the Keys page
 
 const menu = createMenu(() => { tab = menu.tab; render(); });
+tab = menu.tab;
+const status = connectionStatus({ connected: () => controller && (keyboard.wireless ? 'Connected over 2.4G' : 'Connected by cable'), saving: () => controller.saving });
+// What the page shows: edits are in it at once, before the keyboard has saved them.
+const shown = () => controller?.shown ?? history;
 const views = createViews($('lighting-panel'), () => render());
 
 const macrosTab = createMacrosTab({
@@ -44,7 +48,7 @@ const macrosTab = createMacrosTab({
   memory: { bytes: MACRO_BYTES, used: macroUsedBytes },
   host: {
     redrawBoard: () => drawBoard(),
-    state: () => history?.current,
+    state: () => shown()?.current,
     save: (slot, events) => run(() => controller.apply(s => { s.macros[slot].events = structuredClone(events); })),
   },
 });
@@ -54,7 +58,9 @@ async function run(action, { quiet = false } = {}) {
   let ok = true;
   document.body.classList.toggle('busy', ++busy > 0);
   try {
-    await action();
+    const job = action();
+    if (controller?.saving) render();
+    await job;
   } catch (error) {
     ok = false;
     const text = error.message.replace(/\.$/, '');
@@ -74,7 +80,7 @@ const extrasTab = createExtrasTab({
   host: {
     run, editSettings,
     womier: () => keyboard,
-    state: () => history?.current,
+    state: () => shown()?.current,
     resetLighting: () => edit(state => {
       editConfig(state, config => { state.palette = [...factoryLighting(config, state.palette)]; });
     }),
@@ -87,7 +93,7 @@ const appTab = createAppTab({
     keyboard: 'womier-l65', run,
     ready: () => Boolean(controller) && !busy,
     profiles: () => storedProfiles(),
-    lighting: () => toProfile(history.current),
+    lighting: () => toProfile(shown().current),
     apply: async light => { await controller.apply(state => withProfile(state, light)); render(); },
     night(light, mode) {
       const state = structuredClone(light);
@@ -123,13 +129,15 @@ const allKeyColours = state => KEYS.map(k => keyColour(state.perkey, k.slot));
 function render() {
   const connected = Boolean(controller);
   showConnection(!connected ? '' : keyboard.wireless ? 'wireless' : 'cable');
-  const state = history?.current;
+  const now = shown();
+  const state = now?.current;
   menu.show(connected);
+  status.render();
   $('backup-note').textContent = backup ? `Taken ${new Date(backup.createdAt).toLocaleString()}.` : 'No backup yet.';
   $('backup-restore').disabled = $('backup-export').disabled = !backup;
   $('connect').textContent = connected ? 'Reconnect' : 'Connect';
-  $('undo').disabled = !connected || !history.canUndo;
-  $('redo').disabled = !connected || !history.canRedo;
+  $('undo').disabled = !connected || !now.canUndo;
+  $('redo').disabled = !connected || !now.canRedo;
   $('restore').disabled = !connected;
   renderProfiles();
   drawBoard();
@@ -211,7 +219,7 @@ function renderKeys(state) {
 const minutes = half => (half === 0 ? 'Never' : `${half / 2} minute${half === 2 ? '' : 's'}`);
 function renderSettings(config) {
   const choices = [...new Set([0, 1, 2, 4, 6, 10, 20, 30, 40, 60, 120, config.sleepHalfMinutes])].sort((a, b) => a - b);
-  $('sleep').replaceChildren(...choices.map(v => new Option(minutes(v), v)));
+  if (![...$('sleep').options].some(o => Number(o.value) === config.sleepHalfMinutes)) $('sleep').replaceChildren(...choices.map(v => new Option(minutes(v), v)));
   $('sleep').value = config.sleepHalfMinutes;
   setSlider('debounce', config.debounce);
   setSlider('tap', config.tapMs, config.tapMs ? `${config.tapMs} ms` : 'Off');
@@ -219,7 +227,7 @@ function renderSettings(config) {
 
 // One board for every tab; what it shows depends on the open tab.
 function drawBoard() {
-  const state = history?.current;
+  const state = shown()?.current;
   $('shared-board').hidden = controller ? !['lighting', 'keys', 'macros'].includes(tab) : tab === 'app';
   if ($('shared-board').hidden) return;
   if (!controller || !state) {
@@ -258,17 +266,16 @@ function drawBoard() {
   }
 }
 
-async function pressKey(key, event) {
+function pressKey(key, event) {
   if (!controller) return;
   if (tab === 'keys') { target = key; render(); }
   else if (tab === 'lighting') {
     if (views.current !== 'view-paint') toast('To colour single keys, open Paint keys.');
     else if (event.detail === 0) paint([key.slot]); // detail 0: pressed from the keyboard; the pointer paints below
   } else {
-    const entry = history.current.layers.map(l => l[key.slot]).find(e => e[0] === 3);
-    if (!entry || !history.current.macros?.[entry[3]]) return;
-    if (macrosTab.dirty && !await ask('Discard the unsaved changes to this macro?')) return;
-    macrosTab.select(entry[3]);
+    const state = shown().current;
+    const entry = state.layers.map(l => l[key.slot]).find(e => e[0] === 3);
+    if (entry && state.macros?.[entry[3]]) macrosTab.open(entry[3]);
   }
 }
 
@@ -294,7 +301,7 @@ $('guide-connect').onclick = () => $('connect').click();
 $('paint-all').onclick = () => paint(KEYS.map(k => k.slot));
 
 // What a key does
-const picker = createPicker({ $, catalog: search => catalog(history.current.macros, search), choose });
+const picker = createPicker({ $, catalog: search => catalog(shown().current.macros, search), choose });
 function choose(entry) {
   const [l, { slot }] = [layer, target];
   edit(state => { state.layers[l][slot] = [...entry]; });
@@ -315,10 +322,10 @@ $('combo-set').onclick = () => {
 };
 $('layer-factory').onclick = async () => {
   const l = layer;
-  if (await ask(`Put the ${LAYER_NAMES[l]} layer back to the factory default? You can undo this.`)) edit(state => { state.layers[l] = structuredClone(FACTORY_LAYERS[l]); });
+  if (await ask(`Put the ${LAYER_NAMES[l]} layer back to the factory default? You can undo this.`, 'Reset layer')) edit(state => { state.layers[l] = structuredClone(FACTORY_LAYERS[l]); });
 };
 $('keys-factory').onclick = async () => {
-  if (await ask('Put every key on all four layers back to the factory default? You can undo this.')) edit(state => { state.layers = structuredClone(FACTORY_LAYERS); });
+  if (await ask('Put every key on all four layers back to the factory default? You can undo this.', 'Reset all keys')) edit(state => { state.layers = structuredClone(FACTORY_LAYERS); });
 };
 
 // Controls. "change" fires on release, so each adjustment is one write.
@@ -372,7 +379,7 @@ function renderProfiles() {
   $('profiles-none').hidden = names.length > 0;
   profileList($('profiles'), names, {
     use: applyProfile,
-    remove: async name => { if (await ask(`Delete the profile "${name}"?`)) run(() => deleteProfile(localStorage, name)); },
+    remove: async name => { if (await ask(`Delete the profile “${name}”?`, 'Delete')) run(() => deleteProfile(localStorage, name)); },
   });
 }
 $('profile-select').onchange = () => { const name = $('profile-select').value; if (name) applyProfile(name); };
@@ -380,11 +387,11 @@ $('profile-save').onclick = () => { $('name-input').value = ''; $('name-dialog')
 $('name-dialog').onclose = async () => {
   const name = $('name-input').value.trim();
   if ($('name-dialog').returnValue !== 'ok' || !name) return;
-  if (Object.hasOwn(storedProfiles(), name) && !await ask(`Replace the profile "${name}"?`)) return;
-  run(() => { saveProfile(localStorage, name, history.current); toast(`Saved as ${name}.`); });
+  if (Object.hasOwn(storedProfiles(), name) && !await ask(`Replace the profile “${name}”?`, 'Replace')) return;
+  run(() => { saveProfile(localStorage, name, shown().current); toast(`Saved as ${name}.`); });
 };
 $('export').onclick = () => download('womier-l65-profiles.json', profileFile(storedProfiles()));
-onFile('import', text => importProfiles(localStorage, text, history.current));
+onFile('import', text => { importProfiles(localStorage, text, history.current); toast('Profiles added.'); });
 
 // Backup
 function saveBackup(state) {
@@ -395,8 +402,9 @@ function saveBackup(state) {
   backup = parseBackup(text);
 }
 async function restore(saved) {
-  if (!await ask('Restore this backup? Lighting, keys, macros and settings change to match it. You can undo this.')) return;
+  if (!await ask('Restore this backup? Lighting, keys, macros and settings change to match it. You can undo this.', 'Restore')) return;
   await controller.apply(state => withBackup(state, saved.state));
+  toast('Backup restored.');
 }
 $('backup-take').onclick = () => run(async () => { await controller.refresh(); saveBackup(history.current); toast('Backup saved.'); });
 $('backup-export').onclick = () => download('womier-l65-backup.json', localStorage.getItem(BACKUP_KEY));
@@ -407,18 +415,11 @@ onFile('backup-import', text => restore(parseBackup(text)));
 $('undo').onclick = () => run(() => controller.undo());
 $('redo').onclick = () => run(() => controller.redo());
 $('restore').onclick = () => run(() => controller.restoreOriginal());
-window.addEventListener('keydown', event => {
-  if (!controller || !(event.ctrlKey || event.metaKey) || macrosTab.recording || document.querySelector('dialog[open]')) return;
-  if (event.target.matches?.('input:not([type=range]):not([type=checkbox]):not([type=color]), textarea, select')) return;
-  const key = event.key.toLowerCase();
-  if (key !== 'z' && key !== 'y') return;
-  event.preventDefault();
-  run(() => (key === 'y' || event.shiftKey ? controller.redo() : controller.undo()));
-});
+undoShortcuts({ ready: () => controller && !macrosTab.recording, undo: () => $('undo').click(), redo: () => $('redo').click() });
 
 // Connection
 const showProgress = womier => (done, total) => {
-  if (womier.wireless) $('status').textContent = `Reading over 2.4G, ${done} of ${total}…`;
+  if (womier.wireless) status.say(`Reading over 2.4G, ${done} of ${total}…`);
 };
 let connecting = false;
 let cableCame = false; // plugged in while a sleeping wireless keyboard was still being waited for
@@ -432,7 +433,7 @@ async function connect(ask) {
       return;
     }
     await extrasTab.beforeReconnect();
-    $('status').textContent = 'Reading the keyboard…';
+    status.say('Reading the keyboard…');
     const womier = createWomier(raw);
     const state = await readState(womier, showProgress(womier));
     if (!history) history = createHistory(state);
@@ -441,13 +442,10 @@ async function connect(ask) {
     device = raw;
     keyboard = womier;
     controller = createWomierController({ womier, history });
-    $('status').textContent = womier.wireless ? 'Connected over 2.4G' : 'Connected by cable';
     extrasTab.connected();
-  } catch (error) {
-    $('status').textContent = 'Not connected';
-    throw error;
   } finally {
     connecting = false;
+    status.say();
     if (cableCame) {
       cableCame = false;
       run(() => connect(false), { quiet: true });
@@ -469,13 +467,12 @@ if (navigator.hid) {
     if (event.device !== device) return;
     extrasTab.disconnected();
     controller = device = keyboard = null;
-    $('status').textContent = 'Not connected';
     toast('Keyboard disconnected.', { warn: true });
     render();
   });
   run(() => connect(false));
 } else {
   $('connect').disabled = $('guide-connect').disabled = true;
-  $('status').textContent = 'Use Chrome or Edge on a desktop computer.';
+  status.say('Use Chrome or Edge on a desktop computer.');
   render();
 }

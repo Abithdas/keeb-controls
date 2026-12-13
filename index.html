@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="theme-color" content="#111214">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Keeb Controls: Rogue 65</title>
 <link rel="icon" href="data:,">
@@ -41,7 +42,7 @@
 <p id="banner" role="alert" hidden></p>
 
 <section id="shared-board" class="stage">
-  <div class="case"><div id="board" aria-label="Keyboard"></div></div>
+  <div class="case"><div id="board" role="group" aria-label="Keyboard. Move with the arrow keys."></div></div>
 </section>
 
 <section id="guide">
@@ -139,7 +140,7 @@
       </div>
       <p id="macro-preset-note" class="note" hidden></p>
       <p id="macro-empty" class="empty">This macro is empty. Press Record and type, or add text below.</p>
-      <table id="macro-events"><thead><tr><th>#</th><th>Input</th><th>Action</th><th>Wait after (ms)</th><th></th></tr></thead><tbody></tbody></table>
+      <table id="macro-events"><thead><tr><th>#</th><th>Input</th><th>Action</th><th>Wait after (ms)</th><th><span class="hidden-text">Move or delete</span></th></tr></thead><tbody></tbody></table>
       <div id="macro-text"></div>
       <p id="macro-bind-note" class="note">To run a macro from a key, open Keys, click the key and choose it under Macros.</p>
     </section>

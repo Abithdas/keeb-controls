@@ -48,19 +48,19 @@ export function createKeysTab({ $, host }) {
   async function choose(entry) {
     const { index } = target;
     const { warnings } = planRemap(host.state(), layer, index, entry);
-    if (warnings.length && !await ask(`${warnings.join('\n\n')}\n\nChange it anyway?`)) return;
+    if (warnings.length && !await ask(`${warnings.join('\n\n')}\n\nChange it anyway?`, 'Change key')) return;
     await host.change(layer, index, entry);
   }
 
   $('layer-reset').onclick = async () => {
     const count = changedSlots(host.state(), host.backupState(), layer).length;
-    if (!count || !await ask(`Put ${count} key${count === 1 ? '' : 's'} on layer ${layer} back to your backup? You can undo this.`)) return;
+    if (!count || !await ask(`Put ${count} key${count === 1 ? '' : 's'} on layer ${layer} back to your backup? You can undo this.`, 'Reset layer')) return;
     await host.resetLayer(layer);
   };
   $('picker-factory').onclick = () => choose(FACTORY_KEYMAP[layer][target.index]);
   $('layer-factory').onclick = async () => {
     const count = changedSlots(host.state(), { keymap: FACTORY_KEYMAP }, layer).length;
-    if (!count || !await ask(`Put ${count} key${count === 1 ? '' : 's'} on layer ${layer} back to the factory default? You can undo this.`)) return;
+    if (!count || !await ask(`Put ${count} key${count === 1 ? '' : 's'} on layer ${layer} back to the factory default? You can undo this.`, 'Reset layer')) return;
     await host.resetLayer(layer, { keymap: FACTORY_KEYMAP });
   };
   return { render, keyView, pick: key => { target = key; render(); } };
