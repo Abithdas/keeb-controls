@@ -1,3 +1,4 @@
+import { ask } from './platform.js';
 import { describeEvent, inputFromEvent, eventsFromInput, MAX_DELAY } from './macro-record.js';
 import { MACRO_BYTES, macroUsedBytes } from './macros.js';
 import { PRESETS } from './macro-presets.js';
@@ -92,11 +93,11 @@ export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: 
   }
 
   $('macro-preset').append(...PRESETS.map((p, i) => Object.assign(document.createElement('option'), { value: i, textContent: p.name })));
-  $('macro-preset').onchange = () => {
+  $('macro-preset').onchange = async () => {
     const preset = PRESETS[$('macro-preset').value];
     $('macro-preset').value = '';
     if (!preset) return;
-    if (draft.length && !confirm(`Replace the events in macro ${slot} with "${preset.name}"?`)) return;
+    if (draft.length && !await ask(`Replace the events in macro ${slot} with "${preset.name}"?`)) return;
     stopRecording();
     draft = structuredClone(preset.events);
     dirty = true;

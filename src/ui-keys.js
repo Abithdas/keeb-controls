@@ -1,3 +1,4 @@
+import { ask } from './platform.js';
 import { FACTORY_KEYMAP } from './factory-keymap.js';
 import { describeEntry, isProtected } from './keymap.js';
 import { planRemap, withEntry, filterCatalog, shortName, FN_SLOT, changedSlots, withLayer } from './ui-remap.js';
@@ -72,19 +73,19 @@ export function createKeysTab({ $, host }) {
     const { index } = target;
     $('picker').close();
     const { warnings } = planRemap(host.state(), layer, index, entry);
-    if (warnings.length && !confirm(`${warnings.join('\n\n')}\n\nChange it anyway?`)) return;
+    if (warnings.length && !await ask(`${warnings.join('\n\n')}\n\nChange it anyway?`)) return;
     await host.change(layer, index, entry);
   }
 
   $('layer-reset').onclick = async () => {
     const count = changedSlots(host.state(), host.backupState(), layer).length;
-    if (!count || !confirm(`Put ${count} key${count === 1 ? '' : 's'} on layer ${layer} back to your backup? You can undo this.`)) return;
+    if (!count || !await ask(`Put ${count} key${count === 1 ? '' : 's'} on layer ${layer} back to your backup? You can undo this.`)) return;
     await host.resetLayer(layer);
   };
   $('picker-factory').onclick = () => choose(FACTORY_KEYMAP[layer][target.index]);
   $('layer-factory').onclick = async () => {
     const count = changedSlots(host.state(), { keymap: FACTORY_KEYMAP }, layer).length;
-    if (!count || !confirm(`Put ${count} key${count === 1 ? '' : 's'} on layer ${layer} back to the factory default? You can undo this.`)) return;
+    if (!count || !await ask(`Put ${count} key${count === 1 ? '' : 's'} on layer ${layer} back to the factory default? You can undo this.`)) return;
     await host.resetLayer(layer, { keymap: FACTORY_KEYMAP });
   };
   $('picker-search').oninput = fillPicker;

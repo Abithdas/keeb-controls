@@ -1693,6 +1693,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "keeb-controls"
+version = "1.0.0"
+dependencies = [
+ "hidapi",
+ "tauri",
+ "tauri-build",
+ "windows",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2489,16 +2499,6 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-streams",
  "web-sys",
-]
-
-[[package]]
-name = "rogue65-control"
-version = "1.0.0"
-dependencies = [
- "hidapi",
- "tauri",
- "tauri-build",
- "windows",
 ]
 
 [[package]]

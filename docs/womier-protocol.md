@@ -19,6 +19,14 @@ Commands: layer `01`, key colours `02`, macro `03`, settings `04`, colour table 
 - Measured: everything read in about 2 s, a settings change written and checked in under 1 s, a key layer in 2 to 4 s.
 - The public notes say key colours and layers 1-3 do not work over 2.4G. Here they read and write correctly.
 
+Battery: read command `4A`, 2 bytes, the first is the level in percent. The second one is not understood.
+
+## Live colours, side light, knob
+
+- Live colours (`08`, cable only, not saved): 378 bytes, red green blue per key position. `INDEX` 2 with three zero bytes ends them.
+- The side light has seven colours fixed in the firmware. Number 7 is black there, so Solid and Breathing have no multicolour. Modes 1 and 2 make their own colours.
+- Settings byte `1A`: 0, the knob changes the volume; 1, it changes the lighting.
+
 ## Macros (`05` / `85`, 512-byte packets)
 
 A table of `[address u16, size u16]` per macro, then each macro: name length in bytes, UTF-16 name, 4-byte events.

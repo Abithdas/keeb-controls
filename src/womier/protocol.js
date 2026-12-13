@@ -81,7 +81,7 @@ export const COLOUR_SLOTS = ['Red', 'Green', 'Blue', 'Yellow', 'Pink', 'Cyan', '
 // The side light uses seven colours fixed in the firmware, not the colour table. Number 7 is black there, not multicolour.
 export const SIDE_COLOURS = [['Red', '#ff0000'], ['Green', '#00ff00'], ['Blue', '#0000ff'], ['Yellow', '#ffff00'], ['Pink', '#ff00ff'], ['Cyan', '#00ffff'], ['White', '#ffffff']]
   .map(([name, hex], id) => ({ id, name, hex }));
-export const SIDE_MODES = [[1, 'Rainbow wave'], [2, 'Rainbow flicker'], [3, 'Solid'], [4, 'Breathing'], [5, 'Off']]
+export const SIDE_MODES = [[1, 'Rainbow wave'], [2, 'Colour cycle'], [3, 'Solid'], [4, 'Breathing'], [5, 'Off']]
   .map(([id, name]) => ({ id, name, colour: id === 3 || id === 4, speed: id === 1 || id === 2 || id === 4 }));
 export const SIDE_SOLID = 3;
 

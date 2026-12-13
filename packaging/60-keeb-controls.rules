@@ -1,0 +1,4 @@
+# Lets the person logged in use these keyboards' settings without root. The 60 matters: uaccess is applied at 73.
+KERNEL=="hidraw*", ATTRS{idVendor}=="35ae", ATTRS{idProduct}=="02a4", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="010c", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="fa09", MODE="0660", TAG+="uaccess"

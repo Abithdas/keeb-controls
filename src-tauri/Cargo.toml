@@ -1,15 +1,18 @@
 [package]
-name = "rogue65-control"
+name = "keeb-controls"
 version = "1.0.0"
-description = "Rogue 65 control"
+description = "Control panel for the Lethal Black Rogue 65 and Womier L65 keyboards"
 edition = "2021"
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = "2"
-hidapi = "2"
+tauri = { version = "2", features = [] }
+# On a Mac the keyboard must stay usable while the app has it open.
+hidapi = { version = "2", features = ["macos-shared-device"] }
+
+[target.'cfg(windows)'.dependencies]
 # The same version Tauri already uses. For music lighting (sound.rs) and knob gestures (knob.rs).
 windows = { version = "0.62.2", features = [
   "Foundation", "Media_Control",

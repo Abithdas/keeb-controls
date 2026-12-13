@@ -1,0 +1,135 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, targets: '' }
+          - { name: macos, os: macos-latest, targets: 'aarch64-apple-darwin,x86_64-apple-darwin' }
+          - { name: linux, os: ubuntu-22.04, targets: '' }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # This repository uses the SHA-256 Git format, which actions/checkout cannot download.
+      - name: Check out the code
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:${{ github.token }}"))
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch --depth=1 origin "${{ github.sha }}"
+          git checkout --force FETCH_HEAD
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the page
+        shell: bash
+        run: node --test tests/*.test.js
+
+      - name: Install what Linux needs
+        if: matrix.name == 'linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libudev-dev librsvg2-dev libssl-dev libxdo-dev patchelf xdg-utils file xvfb
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Put the page into the app
+        run: ./scripts/stage-web.ps1
+      - name: Test the app
+        working-directory: src-tauri
+        run: cargo test --release --locked
+
+      - name: Build for Windows
+        if: matrix.name == 'windows'
+        run: |
+          npx --yes '@tauri-apps/cli@2.13.1' build --no-bundle -- --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory release | Out-Null
+          Copy-Item src-tauri/target/release/keeb-controls.exe release/Keeb-Controls-Windows.exe
+      - name: Build for Mac
+        if: matrix.name == 'macos'
+        shell: bash
+        run: |
+          npx --yes @tauri-apps/cli@2.13.1 build --target universal-apple-darwin --bundles app,dmg -- --locked
+          mkdir release
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg release/Keeb-Controls-macOS.dmg
+      - name: Build for Linux
+        if: matrix.name == 'linux'
+        shell: bash
+        run: |
+          npx --yes @tauri-apps/cli@2.13.1 build --bundles appimage,deb -- --locked
+          mkdir release
+          cp src-tauri/target/release/bundle/appimage/*.AppImage release/Keeb-Controls-Linux.AppImage
+          cp src-tauri/target/release/bundle/deb/*.deb release/Keeb-Controls-Linux.deb
+          cp packaging/60-keeb-controls.rules release/
+
+      # It must still be running after a few seconds. No keyboard is connected here.
+      - name: Start the app
+        shell: bash
+        run: |
+          case "${{ matrix.name }}" in
+            windows) app=(release/Keeb-Controls-Windows.exe) ;;
+            macos) app=("src-tauri/target/universal-apple-darwin/release/bundle/macos/Keeb Controls.app/Contents/MacOS/keeb-controls") ;;
+            linux) app=(xvfb-run -a release/Keeb-Controls-Linux.AppImage --appimage-extract-and-run) ;;
+          esac
+          "${app[@]}" & pid=$!
+          sleep 12
+          kill -0 $pid
+          kill $pid || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keeb-controls-${{ matrix.name }}
+          path: release/*
+          if-no-files-found: error
+
+  release:
+    needs: app
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Checksums
+        run: cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Keeb Controls ${{ github.ref_name }}
+          files: release/*
+          body: |
+            Control panel for the **Lethal Black Rogue 65** and the **Womier L65**. Unofficial.
+
+            | System | File |
+            |---|---|
+            | Windows 10 and 11 | `Keeb-Controls-Windows.exe` (no installation) |
+            | macOS, Intel and Apple silicon | `Keeb-Controls-macOS.dmg` |
+            | Linux | `Keeb-Controls-Linux.deb`, or `Keeb-Controls-Linux.AppImage` with `60-keeb-controls.rules` |
+
+            The files are not signed, so Windows and macOS warn the first time. The README says how to open them.
+
+            Tried with real keyboards on Windows only. The macOS and Linux versions are built and started automatically, but nobody has tried them with a keyboard yet.
+            Knob gestures, and music lighting inside the app, work only on Windows. Music lighting has not been tried on a real keyboard.

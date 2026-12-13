@@ -3,8 +3,14 @@
 // feature report 6 (collection 6); that code is at the end.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
 mod knob;
+#[cfg(not(windows))]
+mod other_os;
+#[cfg(windows)]
 mod sound;
+#[cfg(not(windows))]
+use other_os::{knob, sound};
 
 use hidapi::{HidApi, HidDevice};
 use std::ffi::CString;
@@ -139,14 +145,16 @@ const WOMIER_SIZE: usize = 520; // report ID included
 #[derive(Default)]
 struct Womier(Mutex<Option<HidDevice>>, AtomicBool); // the flag: live colours are showing
 
-// Collection 5 has the same usage but is the bootloader channel, so the collection number must match too.
+// Windows lists every collection on its own. Collection 5 has the same usage but is the bootloader channel, so the
+// collection number must match too. A Mac and Linux offer the interface as one device, where the report number picks
+// the channel, and only report 6 is ever sent.
 fn find_womier(api: &HidApi) -> Option<CString> {
     api.device_list()
         .find(|d| {
             d.vendor_id() == WOMIER_VENDOR
                 && d.product_id() == WOMIER_PRODUCT
                 && d.usage_page() == 0xff00
-                && d.path().to_string_lossy().to_lowercase().contains("&col06#")
+                && (!cfg!(windows) || d.path().to_string_lossy().to_lowercase().contains("&col06#"))
         })
         .map(|d| d.path().to_owned())
 }
@@ -215,6 +223,28 @@ fn end_live_colours(womier: &Womier) {
     }
 }
 
+// Only the app's own export files, and never over an existing file.
+fn save_new(folder: &std::path::Path, name: &str, text: &str) -> Result<String, String> {
+    let stem = name.strip_suffix(".json").filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).ok_or("Unknown file name")?;
+    for n in 1..1000 {
+        let path = folder.join(if n == 1 { name.to_string() } else { format!("{stem} ({n}).json") });
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                std::io::Write::write_all(&mut file, text.as_bytes()).map_err(|e| e.to_string())?;
+                return Ok(path.to_string_lossy().into_owned());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("Too many files with that name".to_string())
+}
+
+#[tauri::command]
+fn save_file(name: String, text: String, app: AppHandle) -> Result<String, String> {
+    save_new(&app.path().download_dir().map_err(|e| e.to_string())?, &name, &text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,6 +257,19 @@ mod tests {
         for bad in [0x00, 0x01, 0x02, 0x07, 0x88, 0x0b, 0x75, 0x5a, 0xaa, 0xff] {
             assert!(!womier_command_allowed(bad));
         }
+    }
+
+    #[test]
+    fn an_export_never_replaces_a_file_or_leaves_its_folder() {
+        let folder = std::env::temp_dir().join(format!("keeb-controls-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(save_new(&folder, "womier-l65-backup.json", "one").unwrap().ends_with("womier-l65-backup.json"));
+        assert!(save_new(&folder, "womier-l65-backup.json", "two").unwrap().ends_with("womier-l65-backup (2).json"));
+        assert_eq!(std::fs::read_to_string(folder.join("womier-l65-backup.json")).unwrap(), "one");
+        for bad in ["../x.json", "a/b.json", "x.exe", ".json", "c:x.json"] {
+            assert!(save_new(&folder, bad, "").is_err(), "{bad}");
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     // Reads the settings of a connected Womier; never writes. Run by hand: cargo test -- --ignored
@@ -269,7 +312,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             hid_present, hid_open, hid_write, hid_close,
-            womier_present, womier_open, womier_send, womier_receive, womier_close,
+            womier_present, womier_open, womier_send, womier_receive, womier_close, save_file,
             sound::audio_start, sound::audio_samples, sound::audio_stop, knob::knob_set
         ])
         .run(tauri::generate_context!())

@@ -1,3 +1,4 @@
+import { ask, saveFile } from '../platform.js';
 import { openWomier, createWomier, isReceiver } from './device.js';
 import { readState, createWomierController, createBackup, parseBackup, withBackup, editConfig, loadProfiles, saveProfile, deleteProfile, importProfiles, withProfile } from './app.js';
 import { EFFECTS, PER_KEY_EFFECT, MULTICOLOUR, COLOUR_SLOTS, SIDE_MODES, SIDE_COLOURS, SIDE_SOLID, LAYER_NAMES, decodeConfig, keyColour, setKeyColour, paletteColour, setPaletteColour, factoryLighting } from './protocol.js';
@@ -163,7 +164,6 @@ function renderLighting(state, config) {
     el.style.setProperty('--swatch', hex);
     return el;
   }));
-  $('side-note').hidden = Boolean(mode?.colour);
   $('side-brightness-row').hidden = side.mode === 5;
   $('side-speed-row').hidden = !mode?.speed;
   setSlider('side-brightness', side.brightness);
@@ -234,13 +234,13 @@ function drawBoard() {
 
 function buildBoard() {
   $('board').replaceChildren(...KEYS.map(key => {
-    const el = button('', event => {
+    const el = button('', async event => {
       if (tab === 'keys') openPicker(key);
       else if (tab === 'lighting') { if (event.detail === 0) paint([key.slot]); } // detail 0: pressed from the keyboard; the pointer paints below
       else {
         const entry = history.current.layers.map(l => l[key.slot]).find(e => e[0] === 3);
         if (!entry || !history.current.macros?.[entry[3]]) return;
-        if (macrosTab.dirty && !confirm('Discard the unsaved changes to this macro?')) return;
+        if (macrosTab.dirty && !await ask('Discard the unsaved changes to this macro?')) return;
         macrosTab.select(entry[3]);
       }
     });
@@ -321,12 +321,12 @@ $('combo-set').onclick = () => {
   if (key) choose([0, modifiers, Number($('combo-second').value), key]);
   else $('combo-key').focus();
 };
-$('layer-factory').onclick = () => {
+$('layer-factory').onclick = async () => {
   const l = layer;
-  if (confirm(`Put the ${LAYER_NAMES[l]} layer back to the factory default? You can undo this.`)) edit(state => { state.layers[l] = structuredClone(FACTORY_LAYERS[l]); });
+  if (await ask(`Put the ${LAYER_NAMES[l]} layer back to the factory default? You can undo this.`)) edit(state => { state.layers[l] = structuredClone(FACTORY_LAYERS[l]); });
 };
-$('keys-factory').onclick = () => {
-  if (confirm('Put every key on all four layers back to the factory default? You can undo this.')) edit(state => { state.layers = structuredClone(FACTORY_LAYERS); });
+$('keys-factory').onclick = async () => {
+  if (await ask('Put every key on all four layers back to the factory default? You can undo this.')) edit(state => { state.layers = structuredClone(FACTORY_LAYERS); });
 };
 
 // Controls. "change" fires on release, so each adjustment is one write.
@@ -357,11 +357,7 @@ $('refresh').onclick = () => run(async () => { await controller.refresh(); $('st
 for (const el of $('tabs').children) el.onclick = () => { tab = el.dataset.tab; render(); };
 
 // Files
-function download(name, text) {
-  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name });
-  link.click();
-  URL.revokeObjectURL(link.href);
-}
+const download = (name, text) => run(async () => { $('status').textContent = await saveFile(name, text); });
 const onFile = (id, use) => {
   $(id).onchange = () => run(async () => {
     const [file] = $(id).files;
@@ -382,7 +378,7 @@ function renderProfiles() {
   $('profile-save').disabled = !controller;
   $('profiles').replaceChildren(...names.map(name => {
     const box = Object.assign(document.createElement('span'), { className: 'profile' });
-    const remove = button('✕', () => { if (confirm(`Delete the profile "${name}"?`)) run(() => deleteProfile(localStorage, name)); });
+    const remove = button('✕', async () => { if (await ask(`Delete the profile "${name}"?`)) run(() => deleteProfile(localStorage, name)); });
     remove.setAttribute('aria-label', `Delete ${name}`);
     box.append(button(name, () => applyProfile(name)), remove);
     return box;
@@ -390,10 +386,10 @@ function renderProfiles() {
 }
 $('profile-select').onchange = () => { const name = $('profile-select').value; if (name) applyProfile(name); };
 $('profile-save').onclick = () => { $('name-input').value = ''; $('name-dialog').showModal(); $('name-input').focus(); };
-$('name-dialog').onclose = () => {
+$('name-dialog').onclose = async () => {
   const name = $('name-input').value.trim();
   if ($('name-dialog').returnValue !== 'ok' || !name) return;
-  if (Object.hasOwn(storedProfiles(), name) && !confirm(`Replace the profile "${name}"?`)) return;
+  if (Object.hasOwn(storedProfiles(), name) && !await ask(`Replace the profile "${name}"?`)) return;
   run(() => saveProfile(localStorage, name, history.current));
 };
 $('export').onclick = () => download('womier-l65-profiles.json', JSON.stringify({ app: 'womier-l65-profiles', profiles: storedProfiles() }, null, 1));
@@ -408,7 +404,7 @@ function saveBackup(state) {
   backup = parseBackup(text);
 }
 async function restore(saved) {
-  if (!confirm('Restore this backup? Lighting, keys, macros and settings change to match it. You can undo this.')) return;
+  if (!await ask('Restore this backup? Lighting, keys, macros and settings change to match it. You can undo this.')) return;
   await controller.apply(state => withBackup(state, saved.state));
 }
 $('backup-take').onclick = () => run(async () => { await controller.refresh(); saveBackup(history.current); $('status').textContent = 'Backup saved in this browser.'; });

@@ -124,3 +124,5 @@ body.busy::before { content: ''; position: fixed; inset: 0 0 auto; height: 3px; 
 @media (prefers-reduced-motion: reduce) { body.busy::before { animation: none; background: var(--accent); } }
 .choices { margin-bottom: .6rem; }
 .check { display: flex; gap: .6rem; align-items: baseline; padding: .35rem 0; }
+.ask { width: min(30rem, 92vw); }
+.ask p { white-space: pre-line; margin-top: 0; }

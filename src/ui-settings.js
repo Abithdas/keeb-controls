@@ -1,3 +1,4 @@
+import { ask } from './platform.js';
 import { SLEEP_PRESETS, SLEEP_MIN, SLEEP_MAX, NEVER, validateSleep, confirmReset } from './settings.js';
 
 const describeSleep = seconds => {
@@ -44,14 +45,14 @@ export function createSettingsTab({ $, host }) {
     try { validateSleep(seconds); } catch (error) { host.fail(error); return; }
     host.setSleep(seconds);
   };
-  $('macros-clear-all').onclick = () => {
-    if (confirm('Remove every macro from the keyboard? You can undo this.')) host.clearMacros();
+  $('macros-clear-all').onclick = async () => {
+    if (await ask('Remove every macro from the keyboard? You can undo this.')) host.clearMacros();
   };
   $('reset-text').oninput = render;
   $('reset-go').onclick = async () => {
     const text = $('reset-text').value;
     if (!confirmReset(text)) return;
-    if (!confirm('Reset the whole keyboard to factory settings now?')) return;
+    if (!await ask('Reset the whole keyboard to factory settings now?')) return;
     $('reset-text').value = '';
     await host.factoryReset(text);
     render();

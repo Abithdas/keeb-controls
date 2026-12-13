@@ -1,3 +1,4 @@
+import { ask, saveFile } from './platform.js';
 import { connect } from './device.js';
 import { createController } from './app.js';
 import { createBackup, parseBackup, readFullState, backupWarnings } from './backup.js';
@@ -226,8 +227,8 @@ function applyProfile(state) {
   });
 }
 
-function saveCurrentAs(name) {
-  if (name in loadProfiles(localStorage) && !confirm(`Replace the profile "${name}"?`)) return;
+async function saveCurrentAs(name) {
+  if (name in loadProfiles(localStorage) && !await ask(`Replace the profile "${name}"?`)) return;
   const { effect, keys } = history.current; // lighting only: loading a profile never remaps keys
   saveProfile(localStorage, name, { effect, keys });
 }
@@ -255,13 +256,13 @@ function buildBoard() {
     el.style.width = `calc(var(--u) * ${key.w} - 4px)`;
     el.style.height = 'calc(var(--u) - 4px)';
     // Pointer painting is handled on the board; a click with detail 0 came from the keyboard.
-    el.onclick = event => {
+    el.onclick = async event => {
       if (tab === 'lighting') { if (event.detail === 0) paint([key.index]); }
       else if (tab === 'keys') keysTab.pick(key);
       else if (tab === 'macros') {
         const found = history.current.keymap?.flat().find((e, i) => e.type === 96 && i % KEYS_PER_LAYER === key.index);
         if (!found || !history.current.macros || found.value1 >= history.current.macros.length) return;
-        if (macrosTab.dirty && !confirm('Discard the unsaved changes to this macro?')) return;
+        if (macrosTab.dirty && !await ask('Discard the unsaved changes to this macro?')) return;
         macrosTab.select(found.value1);
       }
     };
@@ -370,18 +371,12 @@ $('backup-take').onclick = () => run(async () => {
   saveBackup(await readFullState(device));
   $('status').textContent = 'Backup saved in this browser.';
 });
-$('backup-export').onclick = () => {
-  if (!backup) return;
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([localStorage.getItem(BACKUP_KEY)], { type: 'application/json' }));
-  link.download = 'rogue65-backup.json';
-  link.click();
-  URL.revokeObjectURL(link.href);
-};
+const download = (name, text) => run(async () => { $('status').textContent = await saveFile(name, text); });
+$('backup-export').onclick = () => { if (backup) download('rogue65-backup.json', localStorage.getItem(BACKUP_KEY)); };
 async function restore(parsed) {
   const warnings = backupWarnings(parsed.state);
   const extra = warnings.length ? ['', '', 'Warning:', ...warnings.map(w => `- ${w}`)].join('\n') : '';
-  if (!confirm(`Restore this backup? The keyboard is changed to match it. You can undo this.${extra}`)) return;
+  if (!await ask(`Restore this backup? The keyboard is changed to match it. You can undo this.${extra}`)) return;
   const { warning } = await controller.restoreBackup(parsed);
   if (warning) $('status').textContent = warning;
 }
@@ -434,7 +429,6 @@ $('profile-select').onchange = () => {
   const state = name && loadProfiles(localStorage)[name];
   if (state) applyProfile(state);
 };
-// prompt() is not available in the desktop app, so the name is asked in a dialog.
 $('profile-save').onclick = () => {
   $('name-input').value = '';
   $('name-dialog').showModal();
@@ -444,13 +438,7 @@ $('name-dialog').onclose = () => {
   const name = $('name-input').value.trim();
   if ($('name-dialog').returnValue === 'ok' && name) run(() => saveCurrentAs(name.slice(0, 40)));
 };
-$('export').onclick = () => {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([exportProfiles(localStorage)], { type: 'application/json' }));
-  link.download = 'rogue65-profiles.json';
-  link.click();
-  URL.revokeObjectURL(link.href);
-};
+$('export').onclick = () => download('rogue65-profiles.json', exportProfiles(localStorage));
 $('import').onchange = () => run(async () => {
   const [file] = $('import').files;
   $('import').value = '';

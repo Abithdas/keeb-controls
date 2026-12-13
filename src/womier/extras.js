@@ -1,4 +1,5 @@
 // The Extras tab. Everything here is off until the person switches it on.
+import { ask } from '../platform.js';
 import { decodeConfig } from './protocol.js';
 import { openSound, startMusic } from './music.js';
 import { hexToRgb } from '../color.js';
@@ -10,6 +11,7 @@ const GESTURES = ['seek', 'brightness', 'taps'];
 // `host` gives the connected keyboard, the settings and the page's own error handling.
 export function createExtrasTab({ $, host }) {
   const core = window.__TAURI__?.core;
+  const windowsApp = Boolean(core) && navigator.userAgent.includes('Windows');
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE)) ?? {}; } catch { /* a damaged entry counts as everything off */ }
   const options = { battery: saved.battery === true, gestures: GESTURES.filter(g => saved.gestures?.includes(g)), style: saved.style === 'pulse' ? 'pulse' : 'bars', colour: saved.colour ?? '' };
@@ -76,8 +78,8 @@ export function createExtrasTab({ $, host }) {
   window.addEventListener('pagehide', () => stopMusic?.());
 
   // Lighting reset
-  $('lighting-factory').onclick = () => {
-    if (confirm('Put the effect, its colours and the side light back to the factory default? Your painted key colours, keys and macros stay. You can undo this.')) host.resetLighting();
+  $('lighting-factory').onclick = async () => {
+    if (await ask('Put the effect, its colours and the side light back to the factory default? Your painted key colours, keys and macros stay. You can undo this.')) host.resetLighting();
   };
 
   function render() {
@@ -92,13 +94,14 @@ export function createExtrasTab({ $, host }) {
     $('knob-volume').setAttribute('aria-pressed', !knobLighting);
     $('knob-lighting').setAttribute('aria-pressed', knobLighting);
     for (const box of boxes) {
-      box.disabled = !core;
+      box.disabled = !windowsApp;
       box.checked = options.gestures.includes(box.dataset.name);
     }
-    $('gesture-note').textContent = core ? 'Works while this app is open, also when minimised, with the knob set to Volume. It reacts to the volume keys of any keyboard.' : 'Only in the Windows app: a browser page cannot see the knob.';
-    $('music-toggle').disabled = womier.wireless && !stopMusic;
+    $('gesture-note').textContent = windowsApp ? 'Works while this app is open, also when minimised, with the knob set to Volume. It reacts to the volume keys of any keyboard.' : 'Only in the Windows app.';
+    $('music-toggle').disabled = (womier.wireless || (core && !windowsApp)) && !stopMusic;
     $('music-toggle').textContent = stopMusic ? 'Stop music lighting' : 'Start music lighting';
     $('music-note').textContent = womier.wireless ? 'Needs the USB cable: the keyboard ignores live colours over 2.4G.'
+      : core && !windowsApp ? 'In the app this works only on Windows. Open this page in Chrome to use it here.'
       : core ? 'Follows whatever Windows is playing. Nothing is recorded or saved, and stopping brings your own lighting back.' : 'Chrome asks what to share: pick the whole screen or a tab and switch on its audio. Nothing is recorded or saved, and stopping brings your own lighting back.';
     for (const style of ['bars', 'pulse']) $(`music-${style}`).setAttribute('aria-pressed', options.style === style);
     $('music-rainbow').setAttribute('aria-pressed', !options.colour);
