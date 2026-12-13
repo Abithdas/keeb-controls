@@ -8,6 +8,7 @@ import { MACRO_BYTES, macroUsedBytes } from './macros.js';
 import { createMacrosTab } from '../ui-macros.js';
 import { createExtrasTab } from './extras.js';
 import { createAppTab } from '../app-tab.js';
+import { labelCards, showConnection } from '../connections.js';
 import { createHistory } from '../history.js';
 import { rgbToHex, hexToRgb, keysPercent, scaleKeys } from '../color.js';
 
@@ -125,6 +126,7 @@ const allKeyColours = state => KEYS.map(k => keyColour(state.perkey, k.slot));
 
 function render() {
   const connected = Boolean(controller);
+  showConnection(!connected ? '' : keyboard.wireless ? 'wireless' : 'cable');
   const state = history?.current;
   for (const [id, name] of [['panel', 'lighting'], ['keys-panel', 'keys'], ['macros-panel', 'macros'], ['settings-panel', 'settings'], ['extras-panel', 'extras'], ['app-panel', 'app']]) $(id).hidden = !connected || tab !== name;
   $('tabs').hidden = $('backup-bar').hidden = !connected;
@@ -501,6 +503,7 @@ async function connect(ask) {
 
 try { backup = parseBackup(localStorage.getItem(BACKUP_KEY) ?? ''); } catch { backup = null; }
 buildBoard();
+labelCards();
 if (navigator.hid) {
   $('connect').onclick = () => run(() => connect(true));
   navigator.hid.addEventListener('connect', event => {

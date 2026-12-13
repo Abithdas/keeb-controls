@@ -8,6 +8,7 @@ import { createKeysTab } from './ui-keys.js';
 import { createMacrosTab } from './ui-macros.js';
 import { createSettingsTab } from './ui-settings.js';
 import { createAppTab } from './app-tab.js';
+import { labelCards, showConnection } from './connections.js';
 import { createHistory, lightingOnly, saveProfile, loadProfiles, exportProfiles, importProfiles } from './history.js';
 import { validateState } from './protocol.js';
 import { EFFECTS, effectInfo, KEYS, CUSTOM } from './keyboard.js';
@@ -137,6 +138,7 @@ function button(label, onClick, pressed) {
 
 function render() {
   const connected = Boolean(controller);
+  showConnection(connected ? 'cable' : '');
   const state = history?.current;
   $('panel').hidden = !connected || tab !== 'lighting';
   $('keys-panel').hidden = !connected || tab !== 'keys';
@@ -475,6 +477,7 @@ $('import').onchange = () => run(async () => {
 
 try { backup = parseBackup(localStorage.getItem(BACKUP_KEY) ?? ''); } catch { backup = null; }
 buildBoard();
+labelCards();
 if (navigator.hid) {
   // Connect on load and whenever the keyboard is plugged in, once it has been approved.
   run(() => openKeyboard(false));

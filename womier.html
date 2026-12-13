@@ -61,7 +61,7 @@
   <p id="preview-note" class="note"></p>
 </section>
 
-<main id="panel" role="tabpanel" hidden>
+<main data-works="both" id="panel" role="tabpanel" hidden>
   <section class="card">
     <h2>Effect</h2>
     <div id="effects"></div>
@@ -103,7 +103,7 @@
   </section>
 </main>
 
-<main id="keys-panel" role="tabpanel" hidden>
+<main data-works="both" id="keys-panel" role="tabpanel" hidden>
   <section class="card keys-head">
     <div id="layers" class="row"></div>
     <div class="row"><button type="button" id="layer-factory">Reset this layer to factory default</button> <button type="button" id="keys-factory">Reset all keys to factory default</button> <span id="layer-changed" class="note"></span></div>
@@ -111,7 +111,7 @@
   </section>
 </main>
 
-<main id="macros-panel" role="tabpanel" hidden>
+<main data-works="both" id="macros-panel" role="tabpanel" hidden>
   <p id="macro-unavailable" class="warn" hidden>This keyboard's macro memory is not in a form this app understands, so macros are switched off here. Nothing was changed.</p>
   <div id="macro-layout">
     <section class="card">
@@ -138,7 +138,7 @@
   </div>
 </main>
 
-<main id="settings-panel" role="tabpanel" hidden>
+<main data-works="both" id="settings-panel" role="tabpanel" hidden>
   <section class="card">
     <h2>Sleep</h2>
     <label class="row">Sleep after <select id="sleep"></select></label>
@@ -161,8 +161,8 @@
   </section>
 </main>
 
-<main id="extras-panel" role="tabpanel" hidden>
-  <section class="card">
+<main data-works="both" id="extras-panel" role="tabpanel" hidden>
+  <section class="card" data-works="wireless">
     <h2>Battery</h2>
     <label class="check"><input id="battery-on" type="checkbox"> Show the battery level at the top</label>
     <label class="row">Alert me <select id="battery-alert"><option value="0">Never</option><option value="10">At 10%</option><option value="20">At 20%</option><option value="30">At 30%</option></select></label>
@@ -173,12 +173,12 @@
     <div class="choices"><button type="button" id="knob-volume">Volume</button> <button type="button" id="knob-lighting">Lighting</button></div>
     <p class="note">Volume is the default. With Lighting, turning changes the key brightness and pressing goes to the next effect.</p>
   </section>
-  <section class="card">
+  <section class="card" data-works="any">
     <h2>Knob gestures</h2>
     <div id="gestures"></div>
     <p id="gesture-note" class="note"></p>
   </section>
-  <section class="card">
+  <section class="card" data-works="cable">
     <h2>Live lighting</h2>
     <div class="choices">
       <button type="button" id="live-bars">Music bars</button> <button type="button" id="live-pulse">Music bass</button>

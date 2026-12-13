@@ -126,15 +126,17 @@ export function createAppTab({ $, host }) {
   }
   document.querySelector('header .actions').prepend(badge);
 
+  const aboutApp = node => { node.dataset.works = 'none'; return node; }; // no keyboard needed, so no cable or wireless label
   const panel = el('main', { id: 'app-panel', hidden: true },
-    card('Background', tray.label, autostart.label, note(windowsApp
-      ? 'Knob gestures, the battery alert, live lighting and the changes below then go on without the window. Right-click the icon to quit.' : onlyWindows)),
+    aboutApp(card('Background', tray.label, autostart.label, note(windowsApp
+      ? 'Knob gestures, the battery alert, live lighting and the changes below then go on without the window. Right-click the icon to quit.' : onlyWindows))),
     card('Lighting per app', rules, row(appPick, profilePick, ruleAdd), note(windowsApp
       ? 'The keyboard shows that profile while the app is in front. Then your own lighting comes back, so changes made in between are not kept. Works for the keyboard whose page is open here.' : onlyWindows)),
     card('Night', row(nightMode), row(el('label', {}, 'From ', nightFrom), el('label', {}, 'to ', nightTo)),
       note('Your own lighting comes back afterwards. Works while this page is open, or with the app running in the background.')),
-    card('Updates', updates.label, updateLine, note(core ? 'Asks GitHub for the newest version number when the app starts. Nothing is installed by itself.' : 'Only in the app.')));
+    aboutApp(card('Updates', updates.label, updateLine, note(core ? 'Asks GitHub for the newest version number when the app starts. Nothing is installed by itself.' : 'Only in the app.'))));
   panel.setAttribute('role', 'tabpanel');
+  panel.dataset.works = $('settings-panel').dataset.works;
   $('settings-panel').after(panel);
   const tab = button('App', null, { id: 'tab-app' });
   tab.setAttribute('role', 'tab');

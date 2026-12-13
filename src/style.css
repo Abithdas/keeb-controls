@@ -132,3 +132,8 @@ textarea { width: 100%; resize: vertical; margin-bottom: .75rem; }
 .card select { max-width: 100%; background: var(--bg); }
 .row > select { flex: 1 1 8rem; min-width: 0; }
 #update { border-color: var(--accent); }
+.card:has(> .works) > h2 { display: inline-block; margin-right: .6rem; }
+.works { display: inline-block; margin-bottom: .75rem; padding: .05rem .5rem; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); font-size: .72rem; white-space: nowrap; }
+.unavailable > .works { border-color: #a37a1f; background: #2b2410; color: #ffd477; }
+.unavailable > [inert] { filter: blur(3px); opacity: .45; user-select: none; }
+.why { margin: 0 0 .75rem; color: #ffd477; }
