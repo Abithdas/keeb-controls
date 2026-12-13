@@ -12,6 +12,7 @@ export const BLOCKS = {
   layer: { read: 0x83, write: 0x03, size: 504, indexes: 4 },
   perkey: { read: 0x86, write: 0x06, size: 378, indexes: 1 },
   palette: { read: 0x8a, write: 0x0a, size: 512, indexes: 1 },
+  macro: { read: 0x85, write: 0x05, size: 512, indexes: 4, paged: true }, // index = 512-byte page of one area
 };
 export const LAYER_NAMES = ['Normal', 'Fn', 'Fn 2', 'Tap'];
 
@@ -21,43 +22,47 @@ function block(name, index) {
   return b;
 }
 
-function request(cmd, index, size, data = []) {
+function request(cmd, b, index, data = []) {
   const out = new Uint8Array(PAYLOAD);
-  out.set([cmd, index, 0, 1, 0, size & 255, size >> 8]);
+  out.set([cmd, b.paged ? 0 : index, 0, b.paged ? b.indexes : 1, b.paged ? index : 0, b.size & 255, b.size >> 8]);
   out.set(data, HEADER);
   return out;
 }
 
 export function readRequest(name, index = 0) {
   const b = block(name, index);
-  return request(b.read, index, b.size);
+  return request(b.read, b, index);
 }
 
 const hasEndMarker = config => config[0x7e] === 0x5a && config[0x7f] === 0xa5;
+export const hasPaletteMarker = palette => palette[0x1fa] === 0x5a && palette[0x1fb] === 0xa5;
 
 export function writeRequest(name, data, index = 0) {
   const b = block(name, index);
   if (data.length !== b.size) throw new RangeError(`The ${name} block is ${b.size} bytes`);
   if (name === 'config' && !hasEndMarker(data)) throw new RangeError('That is not a keyboard settings block');
-  return request(b.write, index, b.size, data);
+  if (name === 'palette' && !hasPaletteMarker(data)) throw new RangeError('That is not a colour table');
+  return request(b.write, b, index, data);
 }
 
 // `reply` is the whole feature report, report ID first.
 export function parseReply(reply, name, index = 0) {
   const b = block(name, index);
-  if (reply.length < 8 + b.size || reply[0] !== REPORT_ID || reply[1] !== b.read || reply[2] !== index) {
+  if (reply.length < 8 + b.size || reply[0] !== REPORT_ID || reply[1] !== b.read || reply[b.paged ? 5 : 2] !== index) {
     throw new Error('The keyboard sent an unexpected reply');
   }
   return reply.slice(8, 8 + b.size);
 }
 
+// Which effects have a speed and a colour comes from the official app's definition.
 export const EFFECTS = [
-  [0, 'Off'], [1, 'Static'], [2, 'Breathing'], [3, 'Rainbow'], [4, 'Flash away'], [5, 'Raindrops'],
-  [6, 'Rainbow wheel'], [7, 'Ripples'], [8, 'Twinkle'], [9, 'Shadow'], [10, 'Snake'], [11, 'Neon stream'],
-  [12, 'Reactive'], [13, 'Sine wave'], [14, 'Scanning'], [15, 'Windmill'], [16, 'Waterfall'],
-  [17, 'Blossoming'], [18, 'Storm'], [21, 'Per-key colours'],
-].map(([id, name]) => ({ id, name }));
+  [0, 'Off', ''], [1, 'Static', 'c'], [2, 'Breathing', 'sc'], [3, 'Rainbow', 's'], [4, 'Flash away', 'sc'], [5, 'Raindrops', 'sc'],
+  [6, 'Rainbow wheel', 'sc'], [7, 'Ripples', 'sc'], [8, 'Twinkle', 'sc'], [9, 'Shadow', 'sc'], [10, 'Snake', 'sc'], [11, 'Neon stream', 'sc'],
+  [12, 'Reactive', 'sc'], [13, 'Sine wave', 'sc'], [14, 'Scanning', 'sc'], [15, 'Windmill', 's'], [16, 'Waterfall', 's'],
+  [17, 'Blossoming', 's'], [18, 'Storm', 'sc'], [21, 'Per-key colours', ''],
+].map(([id, name, has]) => ({ id, name, speed: has.includes('s'), colour: has.includes('c') }));
 export const PER_KEY_EFFECT = 21;
+export const MULTICOLOUR = 7;
 export const COLOUR_SLOTS = ['Red', 'Green', 'Blue', 'Yellow', 'Pink', 'Cyan', 'White', 'Multicolour'];
 export const SIDE_MODES = [[1, 'Rainbow wave'], [2, 'Rainbow flicker'], [3, 'Solid'], [4, 'Breathing'], [5, 'Off']].map(([id, name]) => ({ id, name }));
 
@@ -127,6 +132,11 @@ export function setKeyColour(planes, slot, rgb) {
 
 const COLOUR_ROW = 21;
 export const paletteColour = (palette, effect, slot) => [...palette.slice(effect * COLOUR_ROW + slot * 3, effect * COLOUR_ROW + slot * 3 + 3)];
+export function setPaletteColour(palette, effect, slot, rgb) {
+  const out = Uint8Array.from(palette);
+  rgb.forEach((v, i) => { out[effect * COLOUR_ROW + slot * 3 + i] = inRange(v, 255, 'Colour'); });
+  return out;
+}
 
 // Matrix slot of each physical key (column * 6 + row).
 export const SLOT = {

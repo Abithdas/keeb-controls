@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Womier L65</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="src/style.css">
+<script src="src/tauri-hid.js"></script>
+</head>
+<body>
+<nav class="switch" aria-label="Keyboard">
+  <a href="index.html">Rogue 65</a>
+  <a href="womier.html" aria-current="page">Womier L65</a>
+</nav>
+<header>
+  <h1>Womier L65 <span>control</span></h1>
+  <div class="actions">
+    <select id="profile-select" aria-label="Lighting profile" disabled></select>
+    <button id="profile-save" disabled title="Save the current lighting as a profile">Save profile</button>
+    <button id="undo" disabled title="Ctrl+Z">Undo</button>
+    <button id="redo" disabled title="Ctrl+Y">Redo</button>
+    <button id="restore" disabled>Restore original</button>
+    <button id="connect" class="primary">Connect keyboard</button>
+  </div>
+</header>
+
+<p id="banner" role="alert" hidden></p>
+<p id="status" role="status">Plug in the USB cable, switch the keyboard to wired mode, close the official Womier app, then connect.</p>
+
+<section id="guide" class="card" aria-label="Getting started">
+  <h2>Getting started</h2>
+  <ol>
+    <li>Close the official Womier app. It and this page cannot use the keyboard at the same time.</li>
+    <li>Plug in the USB cable and use wired mode. The 2.4G receiver and Bluetooth cannot be configured here.</li>
+    <li>Press <b>Connect keyboard</b> and pick "Gaming Keyboard". It is remembered, so later visits connect by themselves.</li>
+    <li>A backup is saved automatically the first time you connect. Export it to a file for safekeeping.</li>
+  </ol>
+  <p class="note">Everything you change can be undone with Ctrl+Z, and the keyboard keeps it after you unplug.</p>
+</section>
+
+<section id="backup-bar" class="bar" hidden>
+  <span id="backup-note">No backup yet.</span>
+  <button id="backup-take">Take backup</button>
+  <button id="backup-export">Export backup</button>
+  <label class="file">Import backup <input id="backup-import" type="file" accept="application/json,.json"></label>
+  <button id="backup-restore">Restore backup</button>
+</section>
+
+<nav id="tabs" role="tablist" hidden>
+  <button role="tab" id="tab-lighting" aria-controls="panel" aria-selected="true" data-tab="lighting">Lighting</button>
+  <button role="tab" id="tab-keys" aria-controls="keys-panel" aria-selected="false" data-tab="keys">Keys</button>
+  <button role="tab" id="tab-macros" aria-controls="macros-panel" aria-selected="false" data-tab="macros">Macros</button>
+  <button role="tab" id="tab-settings" aria-controls="settings-panel" aria-selected="false" data-tab="settings">Settings</button>
+</nav>
+
+<section id="shared-board" class="board-wrap" hidden>
+  <div id="board" class="board" aria-label="Keyboard"></div>
+  <p id="preview-note" class="note"></p>
+</section>
+
+<main id="panel" role="tabpanel" hidden>
+  <section class="card">
+    <h2>Effect</h2>
+    <div id="effects"></div>
+  </section>
+  <section class="card">
+    <h2>Effect settings</h2>
+    <p id="effect-none" class="note">The backlight is off.</p>
+    <label class="row" id="brightness-row">Brightness <input id="brightness" type="range" min="0" max="4"><output></output></label>
+    <label class="row" id="speed-row">Speed <input id="speed" type="range" min="0" max="4"><output></output></label>
+    <div id="colour-rows">
+      <div class="row">Colour <span id="swatches" class="swatches"></span></div>
+      <label class="row" id="colour-row">Change this colour <input id="colour" type="color"></label>
+      <label class="row" id="colour-level-row">Colour brightness <input id="colour-level" type="range" min="1" max="100"><output></output></label>
+    </div>
+    <label class="row" id="keys-level-row">Colour brightness <input id="keys-level" type="range" min="1" max="100"><output></output></label>
+  </section>
+  <section class="card">
+    <h2>Paint keys</h2>
+    <p class="note">Pick a colour, then click or drag over keys. Painting switches to Per-key colours.</p>
+    <label class="row">Paint colour <input id="paint" type="color" value="#00c2ff"></label>
+    <button id="paint-all">Paint every key</button>
+  </section>
+  <section class="card">
+    <h2>Side light</h2>
+    <label class="row">Mode <select id="side-mode"></select></label>
+    <label class="row" id="side-colour-row">Colour <select id="side-colour"></select></label>
+    <label class="row" id="side-brightness-row">Brightness <input id="side-brightness" type="range" min="0" max="4"><output></output></label>
+    <label class="row" id="side-speed-row">Speed <input id="side-speed" type="range" min="0" max="4"><output></output></label>
+  </section>
+  <section class="card">
+    <h2>Profiles</h2>
+    <p class="note">A profile holds lighting only. Loading one never changes your keys.</p>
+    <div id="profiles"></div>
+    <div class="row">
+      <button id="export">Export file</button>
+      <label class="file">Import file <input id="import" type="file" accept="application/json,.json"></label>
+    </div>
+  </section>
+</main>
+
+<main id="keys-panel" role="tabpanel" hidden>
+  <section class="card keys-head">
+    <div id="layers" class="row"></div>
+    <div class="row"><button type="button" id="layer-factory">Reset this layer to factory default</button> <button type="button" id="keys-factory">Reset all keys to factory default</button> <span id="layer-changed" class="note"></span></div>
+    <p id="layer-note" class="note"></p>
+  </section>
+</main>
+
+<main id="macros-panel" role="tabpanel" hidden>
+  <p id="macro-unavailable" class="warn" hidden>This keyboard's macro memory is not in a form this app understands, so macros are switched off here. Nothing was changed.</p>
+  <div id="macro-layout">
+    <section class="card">
+      <h2>Macros</h2>
+      <div id="macro-slots"></div>
+      <p id="macro-space" class="note"></p>
+    </section>
+    <section class="card" id="macro-editor">
+      <h2 id="macro-title">Macro</h2>
+      <div class="row">
+        <button id="macro-record">Record</button>
+        <button id="macro-clear">Clear</button>
+        <select id="macro-preset" aria-label="Add a ready-made macro"><option value="">Ready-made macro...</option></select>
+        <span id="macro-hint" class="note"></span>
+      </div>
+      <p id="macro-preset-note" class="note" hidden></p>
+      <table id="macro-events"><thead><tr><th>#</th><th>Input</th><th>Action</th><th>Wait after (ms)</th><th></th></tr></thead><tbody></tbody></table>
+      <p id="macro-empty" class="note">No events. Press Record, then type or click anywhere on this page. Press Stop when done.</p>
+      <div class="row">
+        <button id="macro-save" class="primary">Save to keyboard</button>
+        <span id="macro-bind-note" class="note">To run a macro from a key, pick it in the Keys tab under Macro.</span>
+      </div>
+    </section>
+  </div>
+</main>
+
+<main id="settings-panel" role="tabpanel" hidden>
+  <section class="card">
+    <h2>Sleep</h2>
+    <label class="row">Sleep after <select id="sleep"></select></label>
+    <p class="note">Only matters in wireless mode: the keyboard sleeps after this long without typing.</p>
+  </section>
+  <section class="card">
+    <h2>Debounce</h2>
+    <label class="row">Stage <input id="debounce" type="range" min="1" max="8"><output></output></label>
+    <p class="note">Higher stages ignore more key chatter but react a little later. Raise it only if a key types twice.</p>
+  </section>
+  <section class="card">
+    <h2>Tap time</h2>
+    <label class="row">Time <input id="tap" type="range" min="0" max="127"><output></output></label>
+    <p class="note">A press shorter than this does the Tap layer's action. 0 turns the Tap layer off.</p>
+  </section>
+  <section class="card">
+    <h2>Keyboard</h2>
+    <p class="note">Reads everything again, for example after using Fn shortcuts on the keyboard.</p>
+    <button id="refresh">Read keyboard again</button>
+  </section>
+</main>
+
+<dialog id="name-dialog">
+  <form method="dialog" id="name-form">
+    <label class="row">Name for this lighting profile <input id="name-input" maxlength="40" required></label>
+    <div class="row"><button value="ok" class="primary">Save</button><button value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="picker">
+  <form method="dialog" id="picker-form">
+    <h2 id="picker-title">Choose a key</h2>
+    <input id="picker-search" type="search" placeholder="Search, e.g. play, F5, mouse" autocomplete="off">
+    <div id="picker-list"></div>
+    <fieldset id="combo">
+      <legend>Key combination</legend>
+      <div class="row" id="combo-mods"></div>
+      <div class="row">
+        <select id="combo-key" aria-label="Key"></select>
+        <select id="combo-second" aria-label="Second key"></select>
+        <button type="button" id="combo-set">Use combination</button>
+      </div>
+    </fieldset>
+    <div class="row">
+      <button type="button" id="picker-factory">Reset key to default</button>
+      <button value="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="src/womier/ui.js"></script>
+</body>
+</html>

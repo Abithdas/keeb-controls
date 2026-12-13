@@ -1,0 +1,143 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createFakeWomier } from '../spike/fake-womier.js';
+import { createWomier, openWomier } from '../src/womier/device.js';
+import { createHistory } from '../src/history.js';
+import * as app from '../src/womier/app.js';
+import { decodeConfig, setPaletteColour } from '../src/womier/protocol.js';
+import { MACRO_BYTES, decodeMacros, encodeMacros, macroUsedBytes } from '../src/womier/macros.js';
+import { KEYS, FN_SLOT, FACTORY_LAYERS } from '../src/womier/keyboard.js';
+import { catalog, describe, isSpecial } from '../src/womier/keys.js';
+
+const quick = { delay: async () => {} };
+async function connected() {
+  const raw = createFakeWomier();
+  const womier = createWomier(raw, quick);
+  const history = createHistory(await app.readState(womier));
+  return { raw, womier, history, controller: app.createWomierController({ womier, history }) };
+}
+const key = code => [{ type: 2, code, down: true, delay: 20 }, { type: 2, code, down: false, delay: 70000 }];
+
+test('the factory layers are what the real keyboard reported', async () => {
+  const { history } = await connected();
+  assert.deepEqual(history.current.layers, FACTORY_LAYERS);
+  assert.equal(new Set(KEYS.map(k => k.slot)).size, 67);
+});
+
+test('a change writes only its own block, then the settings block, and undo puts every byte back', async () => {
+  const { raw, controller, history } = await connected();
+  const start = raw.dump();
+  await controller.apply(s => { s.layers[0][7] = [0, 1, 0, 6]; });
+  assert.deepEqual(raw.writes, ['3:0', '4:0']);
+  assert.notDeepEqual(raw.dump(), start);
+  await controller.undo();
+  assert.deepEqual(raw.dump(), start);
+  assert.equal(history.canRedo, true);
+});
+
+test('a settings change made on the keyboard itself is kept and can be undone', async () => {
+  const { raw, controller, history } = await connected();
+  raw.store['84:0'][0x18] = 9;
+  await controller.apply(s => app.editConfig(s, c => { c.effect = 1; }));
+  assert.equal(decodeConfig(history.current.config).sleepHalfMinutes, 9);
+  await controller.undo();
+  assert.equal(raw.store['84:0'][0x18], 9);
+});
+
+test('the Fn key is protected and a failed write is retried in full', async () => {
+  const { raw, controller, history } = await connected();
+  await assert.rejects(controller.apply(s => { s.layers[0][FN_SLOT] = [0, 0, 0, 4]; }), /Fn key/);
+  assert.equal(raw.writes.length, 0);
+  raw.lose = true;
+  await assert.rejects(controller.apply(s => app.editConfig(s, c => { c.effect = 2; })), /saved something different/);
+  assert.equal(history.canUndo, false);
+  raw.lose = false;
+  await controller.apply(s => app.editConfig(s, c => { c.effect = 2; }));
+  assert.equal(raw.writes.filter(w => w.startsWith('3:')).length, 4);
+  assert.equal(raw.store['84:0'][0x0a], 2);
+});
+
+test('macros use the official layout: table, name, 4-byte events', () => {
+  const macros = decodeMacros(new Uint8Array(MACRO_BYTES));
+  macros[1].events = [{ type: 2, code: 225, down: true, delay: 0 }, ...key(4), { type: 1, code: 2, down: false, delay: 1 }, { type: 3, code: 255, down: false, delay: 0 }];
+  const bytes = encodeMacros(macros);
+  assert.deepEqual([...bytes.slice(0, 8)], [8, 0, 5, 0, 13, 0, 25, 0]);
+  assert.deepEqual([...bytes.slice(13, 18)], [4, 77, 0, 49, 0]);
+  assert.deepEqual([...bytes.slice(18, 38)], [0x10, 0, 0, 225, 0, 0, 20, 4, 0x81, 0x11, 0x70, 4, 0xa0, 0, 1, 2, 0x50, 0, 0, 255]);
+  assert.equal(macroUsedBytes(macros), 38);
+  assert.deepEqual(decodeMacros(bytes), macros);
+  macros[0].events = Array.from({ length: 600 }, () => key(4)[0]);
+  assert.throws(() => encodeMacros(macros), /too big/);
+  assert.throws(() => decodeMacros(new Uint8Array(MACRO_BYTES).fill(7)), RangeError);
+});
+
+test('macros can be saved, and one a key still runs cannot be cleared', async () => {
+  const { raw, controller, history } = await connected();
+  await controller.apply(s => { s.macros[0].events = key(4); s.layers[0][7] = [3, 1, 1, 0]; });
+  assert.deepEqual(raw.writes, ['3:0', '5:0', '4:0']);
+  await assert.rejects(controller.apply(s => { s.macros[0].events = []; }), /still runs macro 0/);
+  await controller.undo();
+  assert.ok(raw.store['85:0'].every(b => b === 0));
+  assert.equal(history.current.macros[0].events.length, 0);
+});
+
+test('macro memory in an unknown form is left alone', async () => {
+  const raw = createFakeWomier();
+  raw.store['85:0'].fill(7);
+  assert.equal((await app.readState(createWomier(raw, quick))).macros, null);
+});
+
+test('a backup restores known settings only and bad files are refused', async () => {
+  const { raw, controller, history } = await connected();
+  const start = history.current;
+  const saved = app.parseBackup(JSON.stringify(app.createBackup(start)));
+  await controller.apply(s => app.editConfig(s, c => { c.effect = 3; c.sleepHalfMinutes = 60; }));
+  saved.state.config[0x1a] = 99; // a byte this app does not understand
+  await controller.apply(s => app.withBackup(s, saved.state));
+  assert.equal(raw.store['84:0'][0x1a], start.config[0x1a]);
+  assert.equal(decodeConfig(history.current.config).effect, decodeConfig(start.config).effect);
+  assert.throws(() => app.parseBackup('{"app":"rogue65-backup"}'), /not a Womier/);
+  const bad = app.createBackup(start);
+  bad.state.palette[0x1fa] = 0;
+  assert.throws(() => app.parseBackup(JSON.stringify(bad)), /damaged/);
+});
+
+test('a lighting profile never carries keys, sleep or macros', async () => {
+  const { history } = await connected();
+  const items = {};
+  const store = { getItem: k => items[k] ?? null, setItem: (k, v) => { items[k] = v; } };
+  const lit = history.current;
+  app.editConfig(lit, c => { c.effect = 1; c.sleepHalfMinutes = 100; });
+  lit.palette = [...setPaletteColour(lit.palette, 1, 0, [1, 2, 3])];
+  app.saveProfile(store, 'A', lit);
+  const next = app.withProfile(history.current, app.loadProfiles(store).A);
+  assert.equal(decodeConfig(next.config).effect, 1);
+  assert.equal(decodeConfig(next.config).sleepHalfMinutes, decodeConfig(history.current.config).sleepHalfMinutes);
+  const file = items['womier-l65-profiles'];
+  app.importProfiles(store, file, history.current);
+  assert.deepEqual(Object.keys(app.loadProfiles(store)), ['A']);
+  assert.throws(() => app.importProfiles(store, '{"app":"womier-l65-profiles","profiles":{"B":{}}}', history.current), /damaged/);
+  app.deleteProfile(store, 'A');
+  assert.deepEqual(app.loadProfiles(store), {});
+});
+
+test('every offered key action is storable and has a name', () => {
+  const macros = [{ events: key(4) }];
+  const items = catalog(macros).flatMap(g => g.items);
+  assert.ok(items.length > 150);
+  for (const { name, entry } of items) {
+    assert.ok(name && entry.length === 4 && entry.every(b => b >= 0 && b <= 255), name);
+    assert.ok(describe(entry), name);
+  }
+  assert.equal(describe([0, 1, 4, 6]), 'Ctrl + A + C');
+  assert.equal(isSpecial([13, 0, 0, 0]), true);
+  assert.deepEqual(catalog(macros, 'volume').map(g => g.label), ['Media']);
+});
+
+test('connecting picks the settings channel and never the bootloader one', async () => {
+  const boot = { vendorId: 0x258a, productId: 0x010c, opened: false, collections: [{ featureReports: [{ reportId: 5 }] }], open: () => assert.fail('opened the bootloader channel') };
+  const right = createFakeWomier();
+  assert.equal(await openWomier({ getDevices: async () => [boot, right] }, { ask: false }), right);
+  assert.equal(await openWomier({ getDevices: async () => [boot] }, { ask: false }), null);
+  await assert.rejects(openWomier({ getDevices: async () => [], requestDevice: async () => [boot] }, { ask: true }), /settings channel/);
+});

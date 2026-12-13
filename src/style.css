@@ -103,3 +103,17 @@ button.recording { background: #a33a44; border-color: #a33a44; color: #fff; }
 }
 /* Very wide screens: put the effect cards side by side with room to breathe. */
 @media (min-width: 100rem) { body { max-width: 110rem; padding-inline: 2rem; } }
+
+/* Keyboard switcher and the Womier page */
+.switch { display: flex; gap: .4rem; margin-bottom: 1rem; }
+.switch a { color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: .3rem .9rem; }
+.switch a:hover { border-color: var(--accent); }
+.switch a[aria-current] { color: var(--text); border-color: var(--accent); }
+.swatches { display: flex; flex-wrap: wrap; gap: .4rem; }
+.card .swatches button { width: 2.2rem; height: 2.2rem; min-height: 0; padding: 0; border: 2px solid var(--line); background: var(--swatch); }
+.card .swatches button[aria-pressed="true"] { background: var(--swatch); border-color: #fff; outline: 2px solid var(--accent); }
+#profiles .profile { display: flex; }
+#profiles .profile button:first-child { border-radius: 8px 0 0 8px; }
+#profiles .profile button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+#combo { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 .75rem; }
+#combo .row { justify-content: flex-start; }

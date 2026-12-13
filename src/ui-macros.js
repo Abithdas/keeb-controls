@@ -3,7 +3,8 @@ import { MACRO_BYTES, macroUsedBytes } from './macros.js';
 import { PRESETS } from './macro-presets.js';
 
 // The Macros tab. Edits stay in a draft until "Save to keyboard", so each save is one write and one undo step.
-export function createMacrosTab({ $, host }) {
+// `memory` is the keyboard's macro space: how big it is and how much a set of macros takes.
+export function createMacrosTab({ $, host, memory = { bytes: MACRO_BYTES, used: macroUsedBytes } }) {
   let slot = 0;
   let draft = [];
   let dirty = false;
@@ -41,8 +42,8 @@ export function createMacrosTab({ $, host }) {
     $('macro-record').textContent = log ? 'Stop' : 'Record';
     $('macro-record').classList.toggle('recording', Boolean(log));
     $('macro-save').disabled = !dirty || Boolean(log);
-    const others = state.macros.map((m, n) => (n === slot ? { events: draft } : m));
-    $('macro-space').textContent = `Memory used: ${macroUsedBytes(others)} of ${MACRO_BYTES} bytes.`;
+    const others = state.macros.map((m, n) => (n === slot ? { ...m, events: draft } : m));
+    $('macro-space').textContent = `Memory used: ${memory.used(others)} of ${memory.bytes} bytes.`;
     $('macro-events').tBodies[0].replaceChildren(...draft.map((e, i) => row(e, i)));
     host.redrawBoard();
   }
