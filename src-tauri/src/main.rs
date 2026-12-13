@@ -19,8 +19,8 @@ use other_os::{background, knob, pc, sound};
 use hidapi::{HidApi, HidDevice};
 use std::ffi::CString;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    mpsc, Mutex,
+    atomic::{AtomicBool, AtomicU8, Ordering},
+    mpsc, Arc, Mutex,
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -53,6 +53,11 @@ enum Msg {
     Stop,
 }
 
+// How a link's writer stands.
+const OPEN: u8 = 0;
+const CLOSED: u8 = 1;
+const LOST: u8 = 2;
+
 #[derive(Default)]
 struct Links([Mutex<Option<mpsc::Sender<Msg>>>; 2]);
 
@@ -80,42 +85,45 @@ fn hid_open(n: usize, app: AppHandle, links: State<Links>) -> Result<(), String>
     }
     let api = HidApi::new().map_err(|e| e.to_string())?;
     let path = find(&api, b).ok_or("The keyboard was not found")?;
+    // Two handles, so a write never waits for a read: one wait can take 16 ms on Windows, and a save is many packets.
     let device = api.open_path(&path).map_err(|e| e.to_string())?;
+    let output = api.open_path(&path).map_err(|e| e.to_string())?;
     let (tx, rx) = mpsc::channel::<Msg>();
     *slot = Some(tx);
+    let ended = Arc::new(AtomicU8::new(OPEN));
+    let writer_ended = ended.clone();
+    std::thread::spawn(move || {
+        let mut end = CLOSED;
+        while let Ok(Msg::Write(data)) = rx.recv() {
+            let mut out = vec![b.report];
+            out.extend_from_slice(&data);
+            if output.write(&out).is_err() {
+                end = LOST;
+                break;
+            }
+        }
+        writer_ended.store(end, Ordering::Relaxed);
+    });
     std::thread::spawn(move || {
         let mut buf = [0u8; 65];
-        let mut lost = false;
-        'run: loop {
-            loop {
-                match rx.try_recv() {
-                    Ok(Msg::Write(data)) => {
-                        let mut out = vec![b.report];
-                        out.extend_from_slice(&data);
-                        if device.write(&out).is_err() {
-                            lost = true;
-                            break 'run;
-                        }
-                    }
-                    Ok(Msg::Stop) | Err(mpsc::TryRecvError::Disconnected) => break 'run,
-                    Err(mpsc::TryRecvError::Empty) => break,
-                }
+        let lost = loop {
+            match ended.load(Ordering::Relaxed) {
+                OPEN => {}
+                end => break end == LOST,
             }
-            match device.read_timeout(&mut buf, 5) {
+            match device.read_timeout(&mut buf, 50) {
                 Ok(0) => {}
                 Ok(len) => {
                     // A numbered report arrives with its ID in front; the page gets only the data.
                     let start = usize::from(b.report != 0);
                     app.emit(&format!("hid-input-{n}"), buf[start..len].to_vec()).ok();
                 }
-                Err(_) => {
-                    lost = true;
-                    break 'run;
-                }
+                Err(_) => break true,
             }
-        }
-        *app.state::<Links>().0[n].lock().unwrap() = None;
+        };
+        // After a close the place is already empty, or taken by a new link.
         if lost {
+            *app.state::<Links>().0[n].lock().unwrap() = None;
             app.emit(&format!("hid-disconnect-{n}"), ()).ok();
         }
     });

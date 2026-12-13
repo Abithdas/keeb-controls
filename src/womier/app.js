@@ -63,8 +63,10 @@ function checkChange(next, before) {
   });
 }
 
-export function createWomierController({ womier, history }) {
+// `fresh`: for this many ms after a save, the settings that save read back still count as what the keyboard holds.
+export function createWomierController({ womier, history, fresh = 500 }) {
   let queue = Promise.resolve();
+  let checkedAt = -Infinity;
   let unsure = false; // a write failed, so the keyboard may differ from history
   const enqueue = job => {
     const result = queue.then(job);
@@ -78,11 +80,12 @@ export function createWomierController({ womier, history }) {
     unsure = true;
     await womier.writeBlocks(steps);
     unsure = false;
+    checkedAt = Date.now();
   }
 
   // Fn shortcuts change the settings without telling the page, so look before writing over them.
   async function catchUp() {
-    if (unsure) return;
+    if (unsure || Date.now() - checkedAt < fresh) return;
     const config = [...await womier.read('config')];
     if (!same(config, history.current.config)) history.commit({ ...history.current, config });
   }

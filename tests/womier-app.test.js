@@ -175,11 +175,44 @@ test('over 2.4G the same state is read and written, even when one packet in five
     s.perkey = s.perkey.map(() => 9);
     s.palette = [...setPaletteColour(s.palette, 1, 0, [1, 2, 3])];
   });
-  assert.deepEqual(raw.keyboard.writes, ['1:1', '2:0', '9:0', '3:0', '4:0']);
+  // A lost answer makes the last packet go out, and the block be stored, again.
+  assert.deepEqual(raw.keyboard.writes.filter((w, i, all) => w !== all[i - 1]), ['1:1', '2:0', '9:0', '3:0', '4:0']);
   assert.deepEqual([...raw.keyboard.store['83:0']], [...start['83:0']]);
   assert.deepEqual([...raw.keyboard.store['83:1'].slice(28, 32)], [0, 0, 0, 5]);
   await controller.undo();
   assert.deepEqual(raw.keyboard.dump(), start);
+});
+
+test('over 2.4G only the packets that changed are sent again', async () => {
+  const raw = createFakeReceiver();
+  const womier = createWomier(raw, quick);
+  const write = async change => {
+    const data = await womier.read('config');
+    change(data);
+    raw.packets = 0;
+    await womier.write('config', data);
+    assert.deepEqual(await womier.read('config'), data);
+    return raw.packets;
+  };
+  assert.equal(await write(d => { d[0x18] = 9; }), 10); // the buffer is not known yet
+  assert.equal(await write(d => { d[0x18] = 10; }), 2); // the changed packet, and the last one, which stores the block
+  const colours = await womier.read('perkey');
+  await womier.write('perkey', colours);
+  assert.ok(await write(d => { d[0x18] = 11; }) > 2); // the buffer held the key colours
+});
+
+test('when the keyboard forgot the earlier packets, the whole block is sent again', async () => {
+  const raw = createFakeReceiver();
+  const womier = createWomier(raw, quick);
+  const data = await womier.read('config');
+  await womier.write('config', data);
+  raw.buffer.fill(0);
+  data[0x18] = 9;
+  await womier.write('config', data);
+  assert.deepEqual(raw.keyboard.store['84:0'], data);
+  raw.keyboard.lose = true;
+  data[0x18] = 12;
+  await assert.rejects(womier.write('config', data), /something different for the settings/);
 });
 
 test('2.4G packets match what the real keyboard accepted', () => {
