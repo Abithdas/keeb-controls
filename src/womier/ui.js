@@ -10,6 +10,7 @@ import { createExtrasTab } from './extras.js';
 import { createAppTab } from '../app-tab.js';
 import { labelCards, showConnection } from '../connections.js';
 import { createHistory } from '../history.js';
+import { choices, fillSelect, buildKeys, drawKey, paintByDragging } from '../dom.js';
 import { rgbToHex, hexToRgb, keysPercent, scaleKeys } from '../color.js';
 
 const $ = id => document.getElementById(id);
@@ -31,7 +32,6 @@ let busy = 0; // actions still talking to the keyboard
 let backup = null;
 let tab = 'lighting';
 let layer = 0;
-let painting = null;
 let target = null; // key open in the picker
 
 const macrosTab = createMacrosTab({
@@ -128,12 +128,14 @@ function render() {
   const connected = Boolean(controller);
   showConnection(!connected ? '' : keyboard.wireless ? 'wireless' : 'cable');
   const state = history?.current;
+  document.body.dataset.tab = connected ? tab : '';
   for (const [id, name] of [['panel', 'lighting'], ['keys-panel', 'keys'], ['macros-panel', 'macros'], ['settings-panel', 'settings'], ['extras-panel', 'extras'], ['app-panel', 'app']]) $(id).hidden = !connected || tab !== name;
-  $('tabs').hidden = $('backup-bar').hidden = !connected;
+  $('tabs').hidden = !connected;
   $('guide').hidden = connected;
   for (const el of $('tabs').children) el.setAttribute('aria-selected', el.dataset.tab === tab);
   $('backup-note').textContent = backup ? `Backup taken ${new Date(backup.createdAt).toLocaleString()}.` : 'No backup yet.';
   $('backup-restore').disabled = $('backup-export').disabled = !backup;
+  $('connect').classList.toggle('primary', !connected);
   $('connect').textContent = connected ? 'Reconnect' : 'Connect keyboard';
   $('undo').disabled = !connected || !history.canUndo;
   $('redo').disabled = !connected || !history.canRedo;
@@ -143,21 +145,21 @@ function render() {
   extrasTab.render();
   appTab.render();
   if (!connected) return;
-  const config = decodeConfig(state.config);
-  renderLighting(state, config);
-  renderKeys(state);
-  macrosTab.render();
-  renderSettings(config);
+  // Only the open tab is drawn; opening another one draws that.
+  if (tab === 'lighting') renderLighting(state, decodeConfig(state.config));
+  else if (tab === 'keys') renderKeys(state);
+  else if (tab === 'macros') macrosTab.render();
+  else if (tab === 'settings') renderSettings(decodeConfig(state.config));
 }
 
 function renderLighting(state, config) {
   const effect = EFFECTS.find(e => e.id === config.effect) ?? { id: config.effect };
   const perKey = effect.id === PER_KEY_EFFECT;
   const values = config.effects[effect.id];
-  $('effects').replaceChildren(...EFFECTS.map(e => button(e.name, () => editSettings(c => {
+  choices($('effects'), EFFECTS.map(e => ({ label: e.name, pressed: e.id === effect.id, press: () => editSettings(c => {
     c.effect = e.id;
     if (e.id === PER_KEY_EFFECT && !c.perKeyBrightness) c.perKeyBrightness = 4;
-  }), e.id === effect.id)));
+  }) })));
   $('effect-none').hidden = effect.id !== 0;
   $('brightness-row').hidden = !values && !perKey;
   $('speed-row').hidden = !effect.speed;
@@ -167,14 +169,12 @@ function renderLighting(state, config) {
   if (effect.speed) setSlider('speed', values.speed);
   if (perKey) { const p = keysPercent(allKeyColours(state)); setSlider('keys-level', p, `${p}%`); }
   if (effect.colour) {
-    $('swatches').replaceChildren(...COLOUR_SLOTS.map((name, slot) => {
-      const el = button('', () => editSettings(c => { c.effects[effect.id].colour = slot; }), slot === values.colour);
-      const label = slot === MULTICOLOUR ? name : `Colour ${slot + 1}`;
-      el.title = label;
-      el.setAttribute('aria-label', label);
-      el.style.setProperty('--swatch', slot === MULTICOLOUR ? RAINBOW : rgbToHex(paletteColour(state.palette, effect.id, slot)));
-      return el;
-    }));
+    choices($('swatches'), COLOUR_SLOTS.map((name, slot) => ({
+      label: slot === MULTICOLOUR ? name : `Colour ${slot + 1}`,
+      pressed: slot === values.colour,
+      press: () => editSettings(c => { c.effects[effect.id].colour = slot; }),
+      swatch: slot === MULTICOLOUR ? RAINBOW : rgbToHex(paletteColour(state.palette, effect.id, slot)),
+    })));
     const rgb = effectColour(state, config);
     $('colour-row').hidden = $('colour-level-row').hidden = !rgb;
     if (rgb) {
@@ -185,18 +185,17 @@ function renderLighting(state, config) {
   }
   const { side } = config;
   const mode = SIDE_MODES.find(m => m.id === side.mode);
-  $('side-modes').replaceChildren(...SIDE_MODES.map(m => button(m.name, () => editSettings(c => { c.side.mode = m.id; }), m === mode)));
+  choices($('side-modes'), SIDE_MODES.map(m => ({ label: m.name, pressed: m === mode, press: () => editSettings(c => { c.side.mode = m.id; }) })));
   // The colours stay visible in every mode, so nobody has to find the right mode first.
-  $('side-swatches').replaceChildren(...SIDE_COLOURS.map(({ id, name, hex }) => {
-    const el = button('', () => editSettings(c => {
+  choices($('side-swatches'), SIDE_COLOURS.map(({ id, name, hex }) => ({
+    label: name,
+    pressed: Boolean(mode?.colour) && id === side.colour,
+    press: () => editSettings(c => {
       c.side.colour = id;
       if (!mode?.colour) c.side.mode = SIDE_SOLID;
-    }), Boolean(mode?.colour) && id === side.colour);
-    el.title = name;
-    el.setAttribute('aria-label', name);
-    el.style.setProperty('--swatch', hex);
-    return el;
-  }));
+    }),
+    swatch: hex,
+  })));
   $('side-brightness-row').hidden = side.mode === SIDE_OFF;
   $('side-speed-row').hidden = !mode?.speed;
   setSlider('side-brightness', side.brightness);
@@ -206,7 +205,7 @@ function renderLighting(state, config) {
 const changedIn = (state, l) => KEYS.filter(k => !same(state.layers[l][k.slot], FACTORY_LAYERS[l][k.slot])).length;
 
 function renderKeys(state) {
-  $('layers').replaceChildren(...LAYER_NAMES.map((name, i) => button(name, () => { layer = i; render(); }, i === layer)));
+  choices($('layers'), LAYER_NAMES.map((label, i) => ({ label, pressed: i === layer, press: () => { layer = i; render(); } })));
   const changed = changedIn(state, layer);
   $('layer-note').textContent = `${LAYER_NOTES[layer]} Click a key to change it.`;
   $('layer-changed').textContent = changed ? `${changed} key${changed === 1 ? ' differs' : 's differ'} from the factory default (marked with a dot).` : 'This layer is at the factory default.';
@@ -230,58 +229,46 @@ function drawBoard() {
   if ($('shared-board').hidden) return;
   const config = decodeConfig(state.config);
   const single = effectColour(state, config);
+  const { side } = config;
+  const bar = tab !== 'lighting' || side.mode === SIDE_OFF || !side.brightness ? 'transparent'
+    : SIDE_MODES.find(m => m.id === side.mode)?.colour ? SIDE_COLOURS[side.colour]?.hex : 'linear-gradient(red, yellow, lime, cyan, blue, magenta)';
+  $('board').style.setProperty('--side', bar);
   for (const el of $('board').children) {
-    const key = KEYS.find(k => k.slot === Number(el.dataset.slot));
-    let label = key.label;
-    let small = '';
-    let border = '';
-    let classes = [];
-    el.title = key.label;
+    const { key } = el;
     if (tab === 'lighting') {
-      if (config.effect === PER_KEY_EFFECT) border = rgbToHex(keyColour(state.perkey, key.slot));
-      else if (single) border = rgbToHex(single);
-      else if (config.effect !== 0) border = `hsl(${(key.x / 16) * 330} 90% 60%)`;
+      const light = config.effect === PER_KEY_EFFECT ? rgbToHex(keyColour(state.perkey, key.slot))
+        : single ? rgbToHex(single)
+        : config.effect !== 0 ? `hsl(${(key.x / 16) * 330} 90% 60%)` : '';
+      drawKey(el, { label: key.label, light });
     } else if (tab === 'keys') {
       const entry = state.layers[layer][key.slot];
       const nothing = same(entry, [0, 0, 0, 0]);
-      label = nothing ? '·' : describe(entry);
-      small = key.label;
-      el.title = `${key.label}: ${describe(entry)}`;
-      classes = [!same(entry, FACTORY_LAYERS[layer][key.slot]) && 'changed', isSpecial(entry) && 'special', nothing && 'dim'];
+      const changed = !same(entry, FACTORY_LAYERS[layer][key.slot]);
+      const name = describe(entry);
+      drawKey(el, {
+        label: nothing ? '·' : name, small: layer || changed ? key.label : '', title: `${key.label}: ${name}`,
+        classes: [changed && 'changed', isSpecial(entry) && 'special', nothing && 'dim'],
+      });
     } else {
       const l = state.layers.findIndex(entries => entries[key.slot][0] === 3);
       const macro = l < 0 ? null : state.layers[l][key.slot][3];
-      label = macro === null ? key.label : `M${macro}`;
-      small = macro === null ? '' : key.label;
-      if (macro !== null) el.title = `${key.label} runs macro ${macro} (${LAYER_NAMES[l]})`;
-      classes = [macro === null && 'dim', macro === macrosTab.slot && 'picked'];
+      if (macro === null) drawKey(el, { label: key.label, classes: ['dim'] });
+      else drawKey(el, { label: `M${macro}`, small: key.label, title: `${key.label} runs macro ${macro} (${LAYER_NAMES[l]})`, classes: [macro === macrosTab.slot && 'picked'] });
     }
-    el.replaceChildren(...[['span', label], ['small', small]].map(([tag, textContent]) => Object.assign(document.createElement(tag), { textContent })));
-    el.className = ['key', 'keycap', ...classes].filter(Boolean).join(' ');
-    el.style.borderColor = border;
-    el.style.boxShadow = border ? `0 0 8px -2px ${border}` : 'none';
   }
   $('preview-note').textContent = tab === 'keys' ? '' : tab === 'macros' ? 'Keys that run a macro are labelled M0, M1 and so on. Click one to open that macro.'
     : config.effect === PER_KEY_EFFECT ? 'Your key colours. Click or drag over keys to paint them.' : 'Colours only. The animation shows on the keyboard.';
 }
 
-function buildBoard() {
-  $('board').replaceChildren(...KEYS.map(key => {
-    const el = button('', async event => {
-      if (tab === 'keys') openPicker(key);
-      else if (tab === 'lighting') { if (event.detail === 0) paint([key.slot]); } // detail 0: pressed from the keyboard; the pointer paints below
-      else {
-        const entry = history.current.layers.map(l => l[key.slot]).find(e => e[0] === 3);
-        if (!entry || !history.current.macros?.[entry[3]]) return;
-        if (macrosTab.dirty && !await ask('Discard the unsaved changes to this macro?')) return;
-        macrosTab.select(entry[3]);
-      }
-    });
-    el.className = 'key keycap';
-    el.dataset.slot = key.slot;
-    Object.assign(el.style, { left: `calc(var(--u) * ${key.x})`, top: `calc(var(--u) * ${key.y})`, width: `calc(var(--u) * ${key.w} - 4px)`, height: 'calc(var(--u) - 4px)' });
-    return el;
-  }));
+async function pressKey(key, event) {
+  if (tab === 'keys') openPicker(key);
+  else if (tab === 'lighting') { if (event.detail === 0) paint([key.slot]); } // detail 0: pressed from the keyboard; the pointer paints below
+  else {
+    const entry = history.current.layers.map(l => l[key.slot]).find(e => e[0] === 3);
+    if (!entry || !history.current.macros?.[entry[3]]) return;
+    if (macrosTab.dirty && !await ask('Discard the unsaved changes to this macro?')) return;
+    macrosTab.select(entry[3]);
+  }
 }
 
 function paint(slots) {
@@ -295,22 +282,12 @@ function paintKeys(keys, colour) {
   });
 }
 
-function markUnderPointer(event) {
-  const el = painting && document.elementFromPoint(event.clientX, event.clientY)?.closest('.key');
-  if (!el) return;
-  painting.add(Number(el.dataset.slot));
-  el.style.borderColor = $('paint').value;
-}
-// A whole drag is one write and one undo step.
-$('board').onpointerdown = event => {
-  if (event.button !== 0 || tab !== 'lighting') return;
-  event.preventDefault();
-  painting = new Set();
-  markUnderPointer(event);
-};
-window.addEventListener('pointermove', markUnderPointer);
-window.addEventListener('pointerup', () => { if (painting?.size) paint([...painting]); painting = null; });
-window.addEventListener('pointercancel', () => { painting = null; render(); });
+paintByDragging($('board'), {
+  active: () => tab === 'lighting',
+  colour: () => $('paint').value,
+  done: keys => paint(keys.map(k => k.slot)),
+  cancelled: () => render(),
+});
 $('paint-all').onclick = () => paint(KEYS.map(k => k.slot));
 
 // Key picker
@@ -410,7 +387,8 @@ function storedProfiles() {
 const applyProfile = name => edit(state => withProfile(state, storedProfiles()[name]));
 function renderProfiles() {
   const names = Object.keys(storedProfiles());
-  $('profile-select').replaceChildren(new Option(names.length ? 'Load a profile…' : 'No profiles yet', ''), ...names.map(n => new Option(n, n)));
+  fillSelect($('profile-select'), names.length ? 'Load a profile…' : 'No profiles yet', names);
+  $('profile-select').value = '';
   $('profile-select').disabled = !controller || !names.length;
   $('profile-save').disabled = !controller;
   $('profiles').replaceChildren(...names.map(name => {
@@ -487,7 +465,7 @@ async function connect(ask) {
     device = raw;
     keyboard = womier;
     controller = createWomierController({ womier, history });
-    $('status').textContent = `Connected ${womier.wireless ? 'over 2.4G. Changes take a few seconds to save' : 'by cable'}. Your settings at first connection are kept as the original while this page stays open.`;
+    $('status').textContent = `Connected ${womier.wireless ? 'over 2.4G. Changes take a few seconds to save' : 'by cable'}.`;
     extrasTab.connected();
   } catch (error) {
     $('status').textContent = 'Not connected.';
@@ -502,7 +480,7 @@ async function connect(ask) {
 }
 
 try { backup = parseBackup(localStorage.getItem(BACKUP_KEY) ?? ''); } catch { backup = null; }
-buildBoard();
+buildKeys($('board'), KEYS, pressKey);
 labelCards();
 if (navigator.hid) {
   $('connect').onclick = () => run(() => connect(true));

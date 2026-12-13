@@ -11,6 +11,7 @@ import { createAppTab } from './app-tab.js';
 import { labelCards, showConnection } from './connections.js';
 import { createHistory, lightingOnly, saveProfile, loadProfiles, exportProfiles, importProfiles } from './history.js';
 import { validateState } from './protocol.js';
+import { choices, fillSelect, buildKeys, drawKey, paintByDragging } from './dom.js';
 import { EFFECTS, effectInfo, KEYS, CUSTOM } from './keyboard.js';
 import { rgbToHex, hexToRgb, hexToHsv, hsvToHex, valueToPercent, percentToValue, keysPercent, scaleKeys } from './color.js';
 
@@ -20,7 +21,6 @@ const CLOSE_HINT = 'Close the official Lethal Black app, then reconnect';
 let device = null;
 let controller = null;
 let history = null; // kept across reconnects so undo and the original survive a replug
-let painting = null; // slot indexes under the current drag
 let info = null;
 let backup = null; // the stored backup, parsed
 const BACKUP_KEY = 'rogue65.backup';
@@ -127,26 +127,17 @@ const edit = change => run(() => controller.apply(state => {
   return state;
 }));
 
-function button(label, onClick, pressed) {
-  const el = document.createElement('button');
-  el.type = 'button';
-  el.textContent = label;
-  if (pressed !== undefined) el.setAttribute('aria-pressed', pressed);
-  el.onclick = onClick;
-  return el;
-}
-
 function render() {
   const connected = Boolean(controller);
   showConnection(connected ? 'cable' : '');
   const state = history?.current;
+  document.body.dataset.tab = connected ? tab : '';
   $('panel').hidden = !connected || tab !== 'lighting';
   $('keys-panel').hidden = !connected || tab !== 'keys';
   $('macros-panel').hidden = !connected || tab !== 'macros';
   $('settings-panel').hidden = !connected || tab !== 'settings';
   appTab.panel.hidden = !connected || tab !== 'app';
   $('tabs').hidden = !connected;
-  $('backup-bar').hidden = !connected;
   for (const el of $('tabs').children) el.setAttribute('aria-selected', el.dataset.tab === tab);
   $('backup-note').textContent = backup
     ? `Backup taken ${new Date(backup.createdAt).toLocaleString()} (firmware ${backup.firmware}).`
@@ -156,6 +147,7 @@ function render() {
   for (const li of $('guide-steps').children) {
     li.classList.toggle('done', (li.dataset.step === 'connect' && connected) || (li.dataset.step === 'backup' && Boolean(backup)) || (connected && ['app', 'cable'].includes(li.dataset.step)));
   }
+  $('connect').classList.toggle('primary', !connected);
   $('connect').textContent = connected ? 'Reconnect' : 'Connect keyboard';
   $('undo').disabled = !connected || !history.canUndo;
   $('redo').disabled = !connected || !history.canRedo;
@@ -164,15 +156,21 @@ function render() {
   appTab.render();
   drawBoard();
   if (!connected || !state) return;
+  // Only the open tab is drawn; opening another one draws that.
+  if (tab === 'lighting') renderLighting(state);
+  else if (tab === 'keys') keysTab.render();
+  else if (tab === 'macros') macrosTab.render();
+  else if (tab === 'settings') settingsTab.render();
+}
 
-  const { effect, keys } = state;
+function renderLighting({ effect, keys }) {
   const mode = effectInfo(effect.mode);
 
-  $('effects').replaceChildren(...EFFECTS.map(e => button(e.name, () => edit(s => {
+  choices($('effects'), EFFECTS.map(e => ({ label: e.name, pressed: e.mode === effect.mode, press: () => edit(s => {
     // Coming from Off, the colour flag is 0; start with the saved colour instead of rainbow.
     if (s.mode === 0 && e.color) s.color = 1;
     s.mode = e.mode;
-  }), e.mode === effect.mode)));
+  }) })));
 
   for (const name of ['brightness', 'speed']) {
     $(`${name}-row`).hidden = !mode[name];
@@ -180,8 +178,8 @@ function render() {
     $(name).nextElementSibling.textContent = effect[name];
   }
   $('direction-row').hidden = !mode.direction;
-  $('directions').replaceChildren(...(mode.direction ?? []).map((label, value) =>
-    button(label, () => edit(s => { s.direction = value; }), effect.direction === value)));
+  choices($('directions'), (mode.direction ?? []).map((label, value) =>
+    ({ label, pressed: effect.direction === value, press: () => edit(s => { s.direction = value; }) })));
   $('rainbow-row').hidden = !mode.color;
   $('rainbow').checked = effect.color === 0;
   $('color-row').hidden = !mode.color || effect.color === 0;
@@ -199,9 +197,6 @@ function render() {
   $('value').value = valueToPercent(effect.v);
   $('value').nextElementSibling.textContent = `${valueToPercent(effect.v)}%`;
   $('dark-warning').hidden = !chosenColour || effect.v >= 13;
-  keysTab.render();
-  macrosTab.render();
-  settingsTab.render();
 }
 
 // One board for every tab; what it shows depends on the open tab.
@@ -214,38 +209,24 @@ function drawBoard() {
   const single = info.color && effect.color ? hsvToHex(effect) : null;
   const macroSlot = macrosTab.slot;
   for (const el of $('board').children) {
-    const key = KEYS.find(k => k.index === Number(el.dataset.index));
-    let label = key.label;
-    let small = '';
-    let border = 'var(--line)';
-    let glow = 'none';
-    let classes = [];
+    const { key } = el;
     if (tab === 'lighting') {
-      if (effect.mode === CUSTOM) border = rgbToHex(keys[key.index]);
-      else if (single) border = single;
-      else if (effect.mode !== 0) border = `hsl(${(Number(el.dataset.x) / 16) * 330} 90% 60%)`;
-      glow = effect.mode === 0 ? 'none' : `0 0 8px -2px ${border}`;
-      el.title = key.label;
+      const light = effect.mode === CUSTOM ? rgbToHex(keys[key.index])
+        : single ?? (effect.mode !== 0 ? `hsl(${(key.x / 16) * 330} 90% 60%)` : '');
+      drawKey(el, { label: key.label, light });
     } else if (tab === 'keys') {
       const view = keysTab.keyView(key);
-      label = view.name;
-      small = key.label;
-      el.title = view.title;
-      classes = [view.changed && 'changed', view.special && 'special'];
+      drawKey(el, { label: view.name, small: view.small, title: view.title, classes: [view.changed && 'changed', view.special && 'special'] });
     } else {
       // Macros: show which keys run a macro; the open macro's keys are lit.
       const found = state.keymap?.map((layer, l) => ({ e: layer[key.index], l })).find(x => x.e.type === 96);
-      label = found ? `M${found.e.value1}${found.l ? ' Fn' : ''}` : key.label;
-      small = found ? key.label : '';
-      classes = [!found && 'dim', found?.e.value1 === macroSlot && 'picked'];
-      el.title = found ? `${key.label} runs macro ${found.e.value1}${found.l ? ' (hold Fn)' : ''}` : key.label;
+      if (!found) { drawKey(el, { label: key.label, classes: ['dim'] }); continue; }
+      const macro = found.e.value1;
+      drawKey(el, {
+        label: `M${macro}${found.l ? ' Fn' : ''}`, small: key.label, title: `${key.label} runs macro ${macro}${found.l ? ' (hold Fn)' : ''}`,
+        classes: [macro === macroSlot && 'picked'],
+      });
     }
-    el.replaceChildren(
-      Object.assign(document.createElement('span'), { textContent: label }),
-      Object.assign(document.createElement('small'), { textContent: small }));
-    el.className = ['key', 'keycap', ...classes].filter(Boolean).join(' ');
-    el.style.borderColor = border === 'var(--line)' ? '' : border;
-    el.style.boxShadow = glow;
   }
   $('preview-note').textContent = tab === 'keys' ? 'Click a key to choose what it does.'
     : tab === 'macros' ? 'Keys that run a macro are labelled M0, M1 and so on. Click one to open that macro.'
@@ -266,38 +247,25 @@ async function saveCurrentAs(name) {
 function renderProfiles() {
   const profiles = Object.entries(loadProfiles(localStorage));
   const select = $('profile-select');
-  select.replaceChildren(new Option(profiles.length ? 'Load a profile…' : 'No profiles yet', ''), ...profiles.map(([name]) => new Option(name, name)));
+  fillSelect(select, profiles.length ? 'Load a profile…' : 'No profiles yet', profiles.map(([name]) => name));
   select.disabled = !controller || !profiles.length;
   $('profile-save').disabled = !controller;
-  $('profiles').replaceChildren(...profiles.map(([name, state]) => button(name, () => run(async () => {
+  choices($('profiles'), profiles.map(([label, state]) => ({ label, press: () => run(async () => {
     validateState(state);
     await controller.apply(state);
-  }))));
+  }) })));
 }
 
-function buildBoard() {
-  $('board').replaceChildren(...KEYS.map(key => {
-    const el = button('', null);
-    el.className = 'key keycap';
-    el.dataset.index = key.index;
-    el.dataset.x = key.x;
-    el.style.left = `calc(var(--u) * ${key.x})`;
-    el.style.top = `calc(var(--u) * ${key.y})`;
-    el.style.width = `calc(var(--u) * ${key.w} - 4px)`;
-    el.style.height = 'calc(var(--u) - 4px)';
-    // Pointer painting is handled on the board; a click with detail 0 came from the keyboard.
-    el.onclick = async event => {
-      if (tab === 'lighting') { if (event.detail === 0) paint([key.index]); }
-      else if (tab === 'keys') keysTab.pick(key);
-      else if (tab === 'macros') {
-        const found = history.current.keymap?.flat().find((e, i) => e.type === 96 && i % KEYS_PER_LAYER === key.index);
-        if (!found || !history.current.macros || found.value1 >= history.current.macros.length) return;
-        if (macrosTab.dirty && !await ask('Discard the unsaved changes to this macro?')) return;
-        macrosTab.select(found.value1);
-      }
-    };
-    return el;
-  }));
+// Pointer painting is handled on the board; a click with detail 0 came from the keyboard.
+async function pressKey(key, event) {
+  if (tab === 'lighting') { if (event.detail === 0) paint([key.index]); }
+  else if (tab === 'keys') keysTab.pick(key);
+  else if (tab === 'macros') {
+    const found = history.current.keymap?.flat().find((e, i) => e.type === 96 && i % KEYS_PER_LAYER === key.index);
+    if (!found || !history.current.macros || found.value1 >= history.current.macros.length) return;
+    if (macrosTab.dirty && !await ask('Discard the unsaved changes to this macro?')) return;
+    macrosTab.select(found.value1);
+  }
 }
 
 function paint(indexes) {
@@ -309,26 +277,12 @@ function paint(indexes) {
   });
 }
 
-function markUnderPointer(event) {
-  const el = document.elementFromPoint(event.clientX, event.clientY)?.closest('.key');
-  if (!painting || !el) return;
-  painting.add(Number(el.dataset.index));
-  el.style.borderColor = $('paint').value;
-}
-
-// A whole drag is one write and one undo step.
-$('board').onpointerdown = event => {
-  if (event.button !== 0 || tab !== 'lighting') return;
-  event.preventDefault();
-  painting = new Set();
-  markUnderPointer(event);
-};
-window.addEventListener('pointermove', markUnderPointer);
-window.addEventListener('pointerup', () => {
-  if (painting?.size) paint([...painting]);
-  painting = null;
+paintByDragging($('board'), {
+  active: () => tab === 'lighting',
+  colour: () => $('paint').value,
+  done: keys => paint(keys.map(k => k.index)),
+  cancelled: () => render(),
 });
-window.addEventListener('pointercancel', () => { painting = null; render(); });
 
 let connecting = false;
 
@@ -380,7 +334,7 @@ async function openKeyboardNow(ask) {
     clearTimeout(pending);
     pending = setTimeout(() => controller && run(() => controller.refresh(), { quiet: true }), 300);
   };
-  $('status').textContent = 'Connected. Your lighting at first connection is saved as the original while this page stays open.';
+  $('status').textContent = 'Connected by cable.';
 }
 
 $('connect').onclick = () => run(() => openKeyboard(true));
@@ -476,7 +430,7 @@ $('import').onchange = () => run(async () => {
 });
 
 try { backup = parseBackup(localStorage.getItem(BACKUP_KEY) ?? ''); } catch { backup = null; }
-buildBoard();
+buildKeys($('board'), KEYS, pressKey);
 labelCards();
 if (navigator.hid) {
   // Connect on load and whenever the keyboard is plugged in, once it has been approved.

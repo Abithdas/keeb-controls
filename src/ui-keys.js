@@ -2,6 +2,7 @@ import { ask } from './platform.js';
 import { FACTORY_KEYMAP } from './factory-keymap.js';
 import { describeEntry, isProtected } from './keymap.js';
 import { planRemap, withEntry, filterCatalog, shortName, FN_SLOT, changedSlots, withLayer } from './ui-remap.js';
+import { choices } from './dom.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const toEntry = k => ({ type: k.type, value1: k.value1, value2: k.value2, value3: k.value3 });
@@ -13,15 +14,7 @@ export function createKeysTab({ $, host }) {
 
   function render() {
     const state = host.state();
-    const saved = host.backupState()?.keymap?.[layer];
-    $('layers').replaceChildren(...['Layer 0: normal', 'Layer 1: hold Fn'].map((label, i) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = label;
-      b.setAttribute('aria-pressed', i === layer);
-      b.onclick = () => { layer = i; render(); };
-      return b;
-    }));
+    choices($('layers'), ['Normal', 'While holding Fn'].map((label, i) => ({ label, pressed: i === layer, press: () => { layer = i; render(); } })));
     const changed = changedSlots(state, host.backupState(), layer);
     $('layer-reset').disabled = !changed.length;
     $('layer-factory').disabled = !changedSlots(state, { keymap: FACTORY_KEYMAP }, layer).length;
@@ -36,6 +29,7 @@ export function createKeysTab({ $, host }) {
     const entry = state.keymap[layer][key.index];
     return {
       name: shortName(entry),
+      small: layer || !same(entry, FACTORY_KEYMAP[0][key.index]) ? key.label : '', // which key this is, unless the name already says it
       title: `${key.label}: ${describeEntry(entry)}`,
       changed: Boolean(saved) && !same(entry, saved[key.index]),
       special: isProtected(entry) || key.index === FN_SLOT,

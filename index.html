@@ -9,24 +9,31 @@
 <script src="src/tauri-hid.js"></script>
 </head>
 <body>
-<nav class="switch" aria-label="Keyboard">
-  <a href="index.html" aria-current="page">Rogue 65</a>
-  <a href="womier.html">Womier L65</a>
-</nav>
 <header>
-  <h1>Keeb Controls <span>Rogue 65</span></h1>
+  <h1>Keeb Controls</h1>
+  <nav class="switch" aria-label="Keyboard">
+    <a href="index.html" aria-current="page">Rogue 65</a>
+    <a href="womier.html">Womier L65</a>
+  </nav>
   <div class="actions">
     <select id="profile-select" aria-label="Lighting profile" disabled></select>
     <button id="profile-save" disabled title="Save the current lighting as a profile">Save profile</button>
     <button id="undo" disabled title="Ctrl+Z">Undo</button>
     <button id="redo" disabled title="Ctrl+Y">Redo</button>
-    <button id="restore" disabled>Restore original</button>
     <button id="connect" class="primary">Connect keyboard</button>
   </div>
 </header>
 
+<div id="strip">
+  <nav id="tabs" role="tablist" hidden>
+    <button role="tab" id="tab-lighting" aria-controls="panel" aria-selected="true" data-tab="lighting">Lighting</button>
+    <button role="tab" id="tab-keys" aria-controls="keys-panel" aria-selected="false" data-tab="keys">Keys</button>
+    <button role="tab" id="tab-macros" aria-controls="macros-panel" aria-selected="false" data-tab="macros">Macros</button>
+    <button role="tab" id="tab-settings" aria-controls="settings-panel" aria-selected="false" data-tab="settings">Settings</button>
+  </nav>
+  <p id="status" role="status">Plug in the USB cable (2.4G and Bluetooth cannot be configured), close the official Lethal Black app, then connect.</p>
+</div>
 <p id="banner" role="alert" hidden></p>
-<p id="status" role="status">Plug in the USB cable (2.4G and Bluetooth cannot be configured), close the official Lethal Black app, then connect.</p>
 
 <section id="guide" class="card" aria-label="Getting started">
   <h2>Getting started</h2>
@@ -39,21 +46,6 @@
   <p class="note">Everything you change can be undone with Ctrl+Z, and the keyboard keeps it after you unplug.</p>
 </section>
 
-<section id="backup-bar" class="bar" hidden>
-  <span id="backup-note">No backup yet.</span>
-  <button id="backup-take">Take backup</button>
-  <button id="backup-export">Export backup</button>
-  <label class="file">Import backup <input id="backup-import" type="file" accept="application/json,.json"></label>
-  <button id="backup-restore">Restore backup</button>
-</section>
-
-<nav id="tabs" role="tablist" hidden>
-  <button role="tab" id="tab-lighting" aria-controls="panel" aria-selected="true" data-tab="lighting">Lighting</button>
-  <button role="tab" id="tab-keys" aria-controls="keys-panel" aria-selected="false" data-tab="keys">Keys</button>
-  <button role="tab" id="tab-macros" aria-controls="macros-panel" aria-selected="false" data-tab="macros">Macros</button>
-  <button role="tab" id="tab-settings" aria-controls="settings-panel" aria-selected="false" data-tab="settings">Settings</button>
-</nav>
-
 <section id="shared-board" class="board-wrap" hidden>
   <div id="board" class="board" aria-label="Keyboard"></div>
   <p id="preview-note" class="note"></p>
@@ -61,8 +53,9 @@
 
 <main data-works="cable" id="keys-panel" role="tabpanel" hidden>
   <section class="card keys-head">
-    <div id="layers" class="row"></div>
-    <div class="row"><button type="button" id="layer-reset">Reset layer to backup</button> <button type="button" id="layer-factory">Reset layer to factory default</button> <span id="layer-changed" class="note"></span></div>
+    <div id="layers" class="choices"></div>
+    <div class="choices reset-keys"><button type="button" id="layer-reset">Reset layer to backup</button> <button type="button" id="layer-factory">Reset layer to factory default</button> </div>
+    <p id="layer-changed" class="note"></p>
     <p class="note">Click a key to choose what it does. Every change can be undone, and keys that differ from your backup have a dot.</p>
   </section>
 </main>
@@ -95,6 +88,21 @@
 </main>
 
 <main data-works="cable" id="settings-panel" role="tabpanel" hidden>
+  <div class="column">
+  <section class="card">
+    <h2>Backup</h2>
+    <p id="backup-note" class="note">No backup yet.</p>
+    <div class="choices">
+      <button id="backup-take">Take backup</button>
+      <button id="backup-restore">Restore backup</button>
+      <button id="backup-export">Export to file</button>
+      <label class="file">Import from file <input id="backup-import" type="file" accept="application/json,.json"></label>
+    </div>
+    <p class="note">Or go back to how the keyboard was when you connected it just now.</p>
+    <button id="restore" disabled>Restore original</button>
+  </section>
+  </div>
+  <div class="column">
   <section class="card">
     <h2>Keyboard</h2>
     <dl id="info-list"></dl>
@@ -110,6 +118,8 @@
     </div>
     <p class="note">The official app stores this in seconds. Changes can be undone with Undo.</p>
   </section>
+  </div>
+  <div class="column">
   <section class="card">
     <h2>Macros</h2>
     <p class="note">Removes every macro stored on the keyboard. Keys bound to a macro will do nothing. You can undo this.</p>
@@ -123,6 +133,7 @@
       <button id="reset-go" disabled>Reset keyboard</button>
     </div>
   </section>
+  </div>
 </main>
 
 <dialog id="name-dialog">
@@ -145,13 +156,11 @@
 </dialog>
 
 <main data-works="cable" id="panel" role="tabpanel" hidden>
+  <div class="column">
   <section class="card">
     <h2>Effect</h2>
     <div id="effects"></div>
-  </section>
-
-  <section class="card">
-    <h2>Effect settings</h2>
+    <div id="effect-settings">
     <p id="dark-warning" class="warn" hidden>The colour is almost black, so the keys look dark. Raise Brightness.</p>
     <label class="row" id="value-row">Brightness <input id="value" type="range" min="1" max="100"><output></output></label>
     <label class="row" id="keys-value-row" hidden>Key brightness <input id="keys-value" type="range" min="1" max="100"><output></output></label>
@@ -160,15 +169,18 @@
     <div class="row" id="direction-row">Direction <span id="directions"></span></div>
     <label class="row" id="rainbow-row">Rainbow colours <input id="rainbow" type="checkbox"></label>
     <label class="row" id="color-row">Effect colour <input id="color" type="color"></label>
+    </div>
   </section>
-
+  </div>
+  <div class="column" id="paint-column">
   <section class="card">
     <h2>Paint keys</h2>
     <p class="note">Pick a colour, then click or drag over keys. Painting switches to the Custom effect.</p>
     <label class="row">Paint colour <input id="paint" type="color" value="#00c2ff"></label>
     <button id="paint-all">Paint every key</button>
   </section>
-
+  </div>
+  <div class="column" id="profile-column">
   <section class="card">
     <h2>Profiles</h2>
     <form id="save-form" class="row">
@@ -176,11 +188,12 @@
       <button>Save current</button>
     </form>
     <div id="profiles"></div>
-    <div class="row">
+    <div class="choices">
       <button id="export">Export file</button>
       <label class="file">Import file <input id="import" type="file" accept="application/json,.json"></label>
     </div>
   </section>
+  </div>
 </main>
 
 <script type="module" src="src/ui.js"></script>

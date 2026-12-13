@@ -9,25 +9,33 @@
 <script src="src/tauri-hid.js"></script>
 </head>
 <body>
-<nav class="switch" aria-label="Keyboard">
-  <a href="index.html">Rogue 65</a>
-  <a href="womier.html" aria-current="page">Womier L65</a>
-</nav>
 <header>
-  <h1>Keeb Controls <span>Womier L65</span></h1>
+  <h1>Keeb Controls</h1>
+  <nav class="switch" aria-label="Keyboard">
+    <a href="index.html">Rogue 65</a>
+    <a href="womier.html" aria-current="page">Womier L65</a>
+  </nav>
   <div class="actions">
     <select id="profile-select" aria-label="Lighting profile" disabled></select>
     <button id="profile-save" disabled title="Save the current lighting as a profile">Save profile</button>
     <button id="undo" disabled title="Ctrl+Z">Undo</button>
     <button id="redo" disabled title="Ctrl+Y">Redo</button>
-    <button id="restore" disabled>Restore original</button>
     <button id="connect" class="primary">Connect keyboard</button>
   </div>
 </header>
 
+<div id="strip">
+  <nav id="tabs" role="tablist" hidden>
+    <button role="tab" id="tab-lighting" aria-controls="panel" aria-selected="true" data-tab="lighting">Lighting</button>
+    <button role="tab" id="tab-keys" aria-controls="keys-panel" aria-selected="false" data-tab="keys">Keys</button>
+    <button role="tab" id="tab-macros" aria-controls="macros-panel" aria-selected="false" data-tab="macros">Macros</button>
+    <button role="tab" id="tab-settings" aria-controls="settings-panel" aria-selected="false" data-tab="settings">Settings</button>
+    <button role="tab" id="tab-extras" aria-controls="extras-panel" aria-selected="false" data-tab="extras">Extras</button>
+  </nav>
+  <p id="battery" class="note" hidden></p>
+  <p id="status" role="status">Plug in the USB cable or the 2.4G receiver, close the official Womier app, then connect.</p>
+</div>
 <p id="banner" role="alert" hidden></p>
-<p id="battery" class="note" hidden></p>
-<p id="status" role="status">Plug in the USB cable or the 2.4G receiver, close the official Womier app, then connect.</p>
 
 <section id="guide" class="card" aria-label="Getting started">
   <h2>Getting started</h2>
@@ -40,34 +48,17 @@
   <p class="note">Everything you change can be undone with Ctrl+Z, and the keyboard keeps it after you unplug.</p>
 </section>
 
-<section id="backup-bar" class="bar" hidden>
-  <span id="backup-note">No backup yet.</span>
-  <button id="backup-take">Take backup</button>
-  <button id="backup-export">Export backup</button>
-  <label class="file">Import backup <input id="backup-import" type="file" accept="application/json,.json"></label>
-  <button id="backup-restore">Restore backup</button>
-</section>
-
-<nav id="tabs" role="tablist" hidden>
-  <button role="tab" id="tab-lighting" aria-controls="panel" aria-selected="true" data-tab="lighting">Lighting</button>
-  <button role="tab" id="tab-keys" aria-controls="keys-panel" aria-selected="false" data-tab="keys">Keys</button>
-  <button role="tab" id="tab-macros" aria-controls="macros-panel" aria-selected="false" data-tab="macros">Macros</button>
-  <button role="tab" id="tab-settings" aria-controls="settings-panel" aria-selected="false" data-tab="settings">Settings</button>
-  <button role="tab" id="tab-extras" aria-controls="extras-panel" aria-selected="false" data-tab="extras">Extras</button>
-</nav>
-
 <section id="shared-board" class="board-wrap" hidden>
   <div id="board" class="board" aria-label="Keyboard"></div>
   <p id="preview-note" class="note"></p>
 </section>
 
 <main data-works="both" id="panel" role="tabpanel" hidden>
+  <div class="column">
   <section class="card">
     <h2>Effect</h2>
     <div id="effects"></div>
-  </section>
-  <section class="card">
-    <h2>Effect settings</h2>
+    <div id="effect-settings">
     <p id="effect-none" class="note">The backlight is off.</p>
     <label class="row" id="brightness-row">Brightness <input id="brightness" type="range" min="0" max="4"><output></output></label>
     <label class="row" id="speed-row">Speed <input id="speed" type="range" min="0" max="4"><output></output></label>
@@ -77,7 +68,10 @@
       <label class="row" id="colour-level-row">Colour brightness <input id="colour-level" type="range" min="1" max="100"><output></output></label>
     </div>
     <label class="row" id="keys-level-row">Colour brightness <input id="keys-level" type="range" min="1" max="100"><output></output></label>
+    </div>
   </section>
+  </div>
+  <div class="column" id="paint-column">
   <section class="card">
     <h2>Side light</h2>
     <div id="side-modes" class="choices"></div>
@@ -92,21 +86,25 @@
     <label class="row">Paint colour <input id="paint" type="color" value="#00c2ff"></label>
     <button id="paint-all">Paint every key</button>
   </section>
+  </div>
+  <div class="column" id="profile-column">
   <section class="card">
     <h2>Profiles</h2>
     <p class="note">A profile holds lighting only. Loading one never changes your keys.</p>
     <div id="profiles"></div>
-    <div class="row">
+    <div class="choices">
       <button id="export">Export file</button>
       <label class="file">Import file <input id="import" type="file" accept="application/json,.json"></label>
     </div>
   </section>
+  </div>
 </main>
 
 <main data-works="both" id="keys-panel" role="tabpanel" hidden>
   <section class="card keys-head">
-    <div id="layers" class="row"></div>
-    <div class="row"><button type="button" id="layer-factory">Reset this layer to factory default</button> <button type="button" id="keys-factory">Reset all keys to factory default</button> <span id="layer-changed" class="note"></span></div>
+    <div id="layers" class="choices"></div>
+    <div class="choices reset-keys"><button type="button" id="layer-factory">Reset this layer to factory default</button> <button type="button" id="keys-factory">Reset all keys to factory default</button> </div>
+    <p id="layer-changed" class="note"></p>
     <p id="layer-note" class="note"></p>
   </section>
 </main>
@@ -139,6 +137,21 @@
 </main>
 
 <main data-works="both" id="settings-panel" role="tabpanel" hidden>
+  <div class="column">
+  <section class="card">
+    <h2>Backup</h2>
+    <p id="backup-note" class="note">No backup yet.</p>
+    <div class="choices">
+      <button id="backup-take">Take backup</button>
+      <button id="backup-restore">Restore backup</button>
+      <button id="backup-export">Export to file</button>
+      <label class="file">Import from file <input id="backup-import" type="file" accept="application/json,.json"></label>
+    </div>
+    <p class="note">Or go back to how the keyboard was when you connected it just now.</p>
+    <button id="restore" disabled>Restore original</button>
+  </section>
+  </div>
+  <div class="column">
   <section class="card">
     <h2>Sleep</h2>
     <label class="row">Sleep after <select id="sleep"></select></label>
@@ -149,6 +162,8 @@
     <label class="row">Stage <input id="debounce" type="range" min="1" max="8"><output></output></label>
     <p class="note">Higher stages ignore more key chatter but react a little later. Raise it only if a key types twice.</p>
   </section>
+  </div>
+  <div class="column">
   <section class="card">
     <h2>Tap time</h2>
     <label class="row">Time <input id="tap" type="range" min="0" max="127"><output></output></label>
@@ -159,9 +174,11 @@
     <p class="note">Reads everything again, for example after using Fn shortcuts on the keyboard.</p>
     <button id="refresh">Read keyboard again</button>
   </section>
+  </div>
 </main>
 
 <main data-works="both" id="extras-panel" role="tabpanel" hidden>
+  <div class="column">
   <section class="card" data-works="wireless">
     <h2>Battery</h2>
     <label class="check"><input id="battery-on" type="checkbox"> Show the battery level at the top</label>
@@ -173,11 +190,20 @@
     <div class="choices"><button type="button" id="knob-volume">Volume</button> <button type="button" id="knob-lighting">Lighting</button></div>
     <p class="note">Volume is the default. With Lighting, turning changes the key brightness and pressing goes to the next effect.</p>
   </section>
+  </div>
+  <div class="column">
   <section class="card" data-works="any">
     <h2>Knob gestures</h2>
     <div id="gestures"></div>
     <p id="gesture-note" class="note"></p>
   </section>
+  <section class="card">
+    <h2>Factory lighting</h2>
+    <p class="note">Puts the effect, its colours and the side light back to how the keyboard shipped.</p>
+    <button type="button" id="lighting-factory">Reset lighting to factory default</button>
+  </section>
+  </div>
+  <div class="column">
   <section class="card" data-works="cable">
     <h2>Live lighting</h2>
     <div class="choices">
@@ -199,11 +225,7 @@
     <button type="button" id="live-toggle" class="primary">Start live lighting</button>
     <p id="live-note" class="note"></p>
   </section>
-  <section class="card">
-    <h2>Factory lighting</h2>
-    <p class="note">Puts the effect, its colours and the side light back to how the keyboard shipped.</p>
-    <button type="button" id="lighting-factory">Reset lighting to factory default</button>
-  </section>
+  </div>
 </main>
 
 <dialog id="name-dialog">

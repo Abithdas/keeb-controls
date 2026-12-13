@@ -5,6 +5,8 @@ import { startTicker } from './ticker.js';
 import { THEMES } from './themes.js';
 import { toCode, fromCode } from './share.js';
 import { newerVersion } from './update.js';
+import { fillSelect } from './dom.js';
+import { rgbToHex } from './color.js';
 
 const UPDATES = 'keeb.updates';
 const OTHER = '*';
@@ -22,13 +24,6 @@ const check = (text, onchange) => {
   const box = el('input', { type: 'checkbox', onchange });
   return { box, label: el('label', { className: 'check' }, box, ` ${text}`) };
 };
-// Keeps the choice while the list stays the same.
-function fill(select, first, names) {
-  const now = select.value;
-  select.replaceChildren(new Option(first, ''), ...names.map(n => new Option(n, n)));
-  select.value = names.includes(now) ? now : '';
-}
-
 // `host`: keyboard (a short name), run, ready, profiles, lighting, apply, night, paint(colourOfKey), profileFile(name), importFile(text)
 export function createAppTab({ $, host }) {
   const core = window.__TAURI__?.core;
@@ -75,7 +70,7 @@ export function createAppTab({ $, host }) {
   async function readApps(chosen = appPick.value) {
     const names = windowsApp ? (await core.invoke('open_apps')).filter(n => n !== OWN_APP) : [];
     if (chosen && chosen !== OTHER && !names.includes(chosen)) names.push(chosen);
-    fill(appPick, 'App…', names);
+    fillSelect(appPick, 'App…', names);
     appPick.append(new Option('Another program…', OTHER));
     appPick.value = names.includes(chosen) ? chosen : '';
   }
@@ -127,14 +122,15 @@ export function createAppTab({ $, host }) {
   document.querySelector('header .actions').prepend(badge);
 
   const aboutApp = node => { node.dataset.works = 'none'; return node; }; // no keyboard needed, so no cable or wireless label
-  const panel = el('main', { id: 'app-panel', hidden: true },
+  const updatesCard = aboutApp(card('Updates', updates.label, updateLine, note(core ? 'Asks GitHub for the newest version number when the app starts. Nothing is installed by itself.' : 'Only in the app.')));
+  const panel = el('main', { id: 'app-panel', hidden: true }, el('div', { className: 'column' },
     aboutApp(card('Background', tray.label, autostart.label, note(windowsApp
       ? 'Knob gestures, the battery alert, live lighting and the changes below then go on without the window. Right-click the icon to quit.' : onlyWindows))),
+    updatesCard), el('div', { className: 'column' },
     card('Lighting per app', rules, row(appPick, profilePick, ruleAdd), note(windowsApp
       ? 'The keyboard shows that profile while the app is in front. Then your own lighting comes back, so changes made in between are not kept. Works for the keyboard whose page is open here.' : onlyWindows)),
-    card('Night', row(nightMode), row(el('label', {}, 'From ', nightFrom), el('label', {}, 'to ', nightTo)),
-      note('Your own lighting comes back afterwards. Works while this page is open, or with the app running in the background.')),
-    aboutApp(card('Updates', updates.label, updateLine, note(core ? 'Asks GitHub for the newest version number when the app starts. Nothing is installed by itself.' : 'Only in the app.'))));
+    card('Night', row(nightMode), el('div', { className: 'choices' }, el('label', {}, 'From ', nightFrom), el('label', {}, 'to ', nightTo)),
+      note('Your own lighting comes back afterwards. Works while this page is open, or with the app running in the background.'))));
   panel.setAttribute('role', 'tabpanel');
   panel.dataset.works = $('settings-panel').dataset.works;
   $('settings-panel').after(panel);
@@ -161,14 +157,19 @@ export function createAppTab({ $, host }) {
     code.value = '';
     shareNote.textContent = 'Added. You find it under Profiles.';
   });
-  $('panel').append(
-    card('Themes', el('div', { className: 'choices' }, ...THEMES.map(t => button(t.name, () => host.paint(t.colour)))),
-      note('Paints every key. To keep your own colours, save them as a profile first. Undo works too.')),
-    card('Share lighting', row(sharePick, button('Copy code', copyCode)), code, row(button('Add code to my profiles', addCode)), shareNote));
+  const strip = theme => `linear-gradient(90deg, ${[0, 3, 6, 9, 12, 15].map(x => rgbToHex(theme.colour({ x, y: x / 15 * 4, w: 1, label: 'WASD'[x / 3] ?? 'Esc' }))).join(', ')})`;
+  const themes = THEMES.map(theme => {
+    const pick = button(theme.name, () => host.paint(theme.colour), { className: 'theme' });
+    pick.style.setProperty('--strip', strip(theme));
+    return pick;
+  });
+  $('paint-column').append(card('Themes', el('div', { className: 'choices' }, ...themes),
+    note('Paints every key. To keep your own colours, save them as a profile first. Undo works too.')));
+  $('profile-column').append(card('Share lighting', row(sharePick, button('Copy code', copyCode)), code, row(button('Add code to my profiles', addCode)), shareNote));
 
   function render() {
     const profiles = Object.keys(host.profiles());
-    for (const pick of [sharePick, profilePick]) fill(pick, profiles.length ? 'Profile…' : 'No profiles yet', profiles);
+    for (const pick of [sharePick, profilePick]) fillSelect(pick, profiles.length ? 'Profile…' : 'No profiles yet', profiles);
     appPick.disabled = profilePick.disabled = ruleAdd.disabled = !windowsApp;
     rules.replaceChildren(...options.rules.map(rule => row(
       `${rule.app}: ${rule.profile}${profiles.includes(rule.profile) ? '' : ' (this profile is gone)'}`,
