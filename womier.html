@@ -26,6 +26,7 @@
 </header>
 
 <p id="banner" role="alert" hidden></p>
+<p id="battery" class="note" hidden></p>
 <p id="status" role="status">Plug in the USB cable or the 2.4G receiver, close the official Womier app, then connect.</p>
 
 <section id="guide" class="card" aria-label="Getting started">
@@ -52,6 +53,7 @@
   <button role="tab" id="tab-keys" aria-controls="keys-panel" aria-selected="false" data-tab="keys">Keys</button>
   <button role="tab" id="tab-macros" aria-controls="macros-panel" aria-selected="false" data-tab="macros">Macros</button>
   <button role="tab" id="tab-settings" aria-controls="settings-panel" aria-selected="false" data-tab="settings">Settings</button>
+  <button role="tab" id="tab-extras" aria-controls="extras-panel" aria-selected="false" data-tab="extras">Extras</button>
 </nav>
 
 <section id="shared-board" class="board-wrap" hidden>
@@ -156,6 +158,38 @@
     <h2>Keyboard</h2>
     <p class="note">Reads everything again, for example after using Fn shortcuts on the keyboard.</p>
     <button id="refresh">Read keyboard again</button>
+  </section>
+</main>
+
+<main id="extras-panel" role="tabpanel" hidden>
+  <section class="card">
+    <h2>Battery level</h2>
+    <label class="check"><input id="battery-on" type="checkbox"> Show the battery level</label>
+    <p id="battery-note" class="note"></p>
+  </section>
+  <section class="card">
+    <h2>Knob</h2>
+    <div class="choices"><button type="button" id="knob-volume">Volume</button> <button type="button" id="knob-lighting">Lighting</button></div>
+    <p class="note">Volume is the default. With Lighting, turning changes the key brightness and pressing goes to the next effect.</p>
+  </section>
+  <section class="card">
+    <h2>Knob gestures</h2>
+    <label class="check"><input id="gesture-seek" type="checkbox"> Shift + turn: skip back or forward 5 seconds in the song or video</label>
+    <label class="check"><input id="gesture-brightness" type="checkbox"> Ctrl + turn: screen brightness</label>
+    <label class="check"><input id="gesture-taps" type="checkbox"> Press twice: next track. Three times: previous track. Once still mutes.</label>
+    <p id="gesture-note" class="note"></p>
+  </section>
+  <section class="card">
+    <h2>Music lighting</h2>
+    <div class="choices"><button type="button" id="music-bars">Bars</button> <button type="button" id="music-pulse">Bass pulse</button></div>
+    <div class="row"><button type="button" id="music-rainbow">Rainbow</button> <label>or one colour <input id="music-colour" type="color" value="#00c2ff"></label></div>
+    <button type="button" id="music-toggle" class="primary">Start music lighting</button>
+    <p id="music-note" class="note"></p>
+  </section>
+  <section class="card">
+    <h2>Factory lighting</h2>
+    <p class="note">Puts the effect, its colours and the side light back to how the keyboard shipped.</p>
+    <button type="button" id="lighting-factory">Reset lighting to factory default</button>
   </section>
 </main>
 

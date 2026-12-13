@@ -1,10 +1,11 @@
 import { openWomier, createWomier, isReceiver } from './device.js';
 import { readState, createWomierController, createBackup, parseBackup, withBackup, editConfig, loadProfiles, saveProfile, deleteProfile, importProfiles, withProfile } from './app.js';
-import { EFFECTS, PER_KEY_EFFECT, MULTICOLOUR, COLOUR_SLOTS, SIDE_MODES, SIDE_COLOURS, SIDE_SOLID, LAYER_NAMES, decodeConfig, keyColour, setKeyColour, paletteColour, setPaletteColour } from './protocol.js';
+import { EFFECTS, PER_KEY_EFFECT, MULTICOLOUR, COLOUR_SLOTS, SIDE_MODES, SIDE_COLOURS, SIDE_SOLID, LAYER_NAMES, decodeConfig, keyColour, setKeyColour, paletteColour, setPaletteColour, factoryLighting } from './protocol.js';
 import { KEYS, FN_SLOT, FACTORY_LAYERS } from './keyboard.js';
 import { catalog, describe, isSpecial, PLAIN_KEYS } from './keys.js';
 import { MACRO_BYTES, macroUsedBytes } from './macros.js';
 import { createMacrosTab } from '../ui-macros.js';
+import { createExtrasTab } from './extras.js';
 import { createHistory } from '../history.js';
 import { rgbToHex, hexToRgb, keysPercent, scaleKeys } from '../color.js';
 
@@ -20,6 +21,7 @@ const LAYER_NOTES = [
 ];
 
 let controller = null;
+let keyboard = null; // reads, writes and live colours on the connected keyboard
 let history = null; // kept across reconnects, so undo survives a replug
 let device = null;
 let busy = 0; // actions still talking to the keyboard
@@ -59,6 +61,18 @@ async function run(action, { quiet = false } = {}) {
 const edit = change => run(() => controller.apply(change));
 const editSettings = change => edit(state => editConfig(state, change));
 
+const extrasTab = createExtrasTab({
+  $,
+  host: {
+    run, editSettings,
+    womier: () => keyboard,
+    state: () => history?.current,
+    resetLighting: () => edit(state => {
+      editConfig(state, config => { state.palette = [...factoryLighting(config, state.palette)]; });
+    }),
+  },
+});
+
 function button(label, onClick, pressed) {
   const el = Object.assign(document.createElement('button'), { type: 'button', textContent: label, onclick: onClick });
   if (pressed !== undefined) el.setAttribute('aria-pressed', pressed);
@@ -81,7 +95,7 @@ const allKeyColours = state => KEYS.map(k => keyColour(state.perkey, k.slot));
 function render() {
   const connected = Boolean(controller);
   const state = history?.current;
-  for (const [id, name] of [['panel', 'lighting'], ['keys-panel', 'keys'], ['macros-panel', 'macros'], ['settings-panel', 'settings']]) $(id).hidden = !connected || tab !== name;
+  for (const [id, name] of [['panel', 'lighting'], ['keys-panel', 'keys'], ['macros-panel', 'macros'], ['settings-panel', 'settings'], ['extras-panel', 'extras']]) $(id).hidden = !connected || tab !== name;
   $('tabs').hidden = $('backup-bar').hidden = !connected;
   $('guide').hidden = connected;
   for (const el of $('tabs').children) el.setAttribute('aria-selected', el.dataset.tab === tab);
@@ -93,6 +107,7 @@ function render() {
   $('restore').disabled = !connected;
   renderProfiles();
   drawBoard();
+  extrasTab.render();
   if (!connected) return;
   const config = decodeConfig(state.config);
   renderLighting(state, config);
@@ -178,7 +193,7 @@ function renderSettings(config) {
 // One board for every tab; what it shows depends on the open tab.
 function drawBoard() {
   const state = history?.current;
-  $('shared-board').hidden = !controller || !state || tab === 'settings';
+  $('shared-board').hidden = !controller || !state || tab === 'settings' || tab === 'extras';
   if ($('shared-board').hidden) return;
   const config = decodeConfig(state.config);
   const single = effectColour(state, config);
@@ -428,6 +443,7 @@ async function connect(ask) {
       if (ask && !controller) $('status').textContent = 'No keyboard was picked. It is listed as "Gaming Keyboard" by cable and "2.4G Wireless Receiver" over 2.4G.';
       return;
     }
+    await extrasTab.beforeReconnect();
     $('status').textContent = 'Reading the keyboard…';
     const womier = createWomier(raw);
     const state = await readState(womier, showProgress(womier));
@@ -435,8 +451,10 @@ async function connect(ask) {
     else if (!same(state, history.current)) history.commit(state);
     if (!backup) saveBackup(state);
     device = raw;
+    keyboard = womier;
     controller = createWomierController({ womier, history });
     $('status').textContent = `Connected ${womier.wireless ? 'over 2.4G. Changes take a few seconds to save' : 'by cable'}. Your settings at first connection are kept as the original while this page stays open.`;
+    extrasTab.connected();
   } catch (error) {
     $('status').textContent = 'Not connected.';
     throw error;
@@ -455,7 +473,8 @@ if (navigator.hid) {
   });
   navigator.hid.addEventListener('disconnect', event => {
     if (event.device !== device) return;
-    controller = device = null;
+    extrasTab.disconnected();
+    controller = device = keyboard = null;
     $('status').textContent = 'Keyboard disconnected. Plug in the cable or the 2.4G receiver and connect again.';
     render();
   });

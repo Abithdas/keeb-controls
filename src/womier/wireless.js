@@ -95,5 +95,21 @@ export function createWirelessLink(raw, waits = WAITS) {
     }
   }
 
-  return { read, write, wireless: true };
+  // Percent. The keyboard sends a second byte whose meaning is not certain, so it is not used.
+  async function battery() {
+    const command = 0x0a | READ;
+    let level = null;
+    const start = Date.now();
+    while (level === null) {
+      if (Date.now() - start > Math.min(3000, waits.giveUp)) throw new Error(ASLEEP);
+      await exchange(packet(command, 0), ([cmd, , , head, value]) => {
+        if (cmd !== command || !(head & 15) || value > 100) return null;
+        level = value;
+        return true;
+      }, waits.first, waits.gap);
+    }
+    return level;
+  }
+
+  return { read, write, battery, wireless: true };
 }

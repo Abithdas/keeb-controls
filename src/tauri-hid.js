@@ -54,6 +54,12 @@
     }
   }, 1500);
 
+  // Knob gestures picked in the Womier page's Extras tab start again with the app. There are none unless picked.
+  try {
+    const { gestures } = JSON.parse(localStorage.getItem('womier.extras')) ?? {};
+    if (gestures?.length) invoke('knob_set', { gestures }).catch(() => {});
+  } catch { /* nothing saved */ }
+
   Object.defineProperty(navigator, 'hid', {
     configurable: true,
     value: Object.assign(target, {

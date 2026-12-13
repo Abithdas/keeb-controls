@@ -34,6 +34,20 @@ export function readRequest(name, index = 0) {
   return request(b.read, b, index);
 }
 
+// Live colours, by cable only and never saved: 126 times red, green, blue. An index of 2 with one black colour ends them.
+export const LIVE_SIZE = 378;
+function liveRequest(index, data) {
+  const out = new Uint8Array(PAYLOAD);
+  out.set([0x08, index, 0, 1, 0, data.length & 255, data.length >> 8]);
+  out.set(data, HEADER);
+  return out;
+}
+export function liveFrame(colours) {
+  if (colours.length !== LIVE_SIZE) throw new RangeError(`A live frame is ${LIVE_SIZE} bytes`);
+  return liveRequest(0, colours);
+}
+export const liveStop = () => liveRequest(2, [0, 0, 0]);
+
 const hasEndMarker = config => config[0x7e] === 0x5a && config[0x7f] === 0xa5;
 export const hasPaletteMarker = palette => palette[0x1fa] === 0x5a && palette[0x1fb] === 0xa5;
 
@@ -87,6 +101,7 @@ export function decodeConfig(raw) {
     debounce: raw[0x03] + 1,
     tapMs: raw[0x16],
     sleepHalfMinutes: raw[0x18],
+    knobLighting: raw[0x1a] !== 0,
     perKeyBrightness: raw[0x75],
   };
 }
@@ -116,6 +131,7 @@ export function encodeConfig(raw, next) {
   if (next.debounce !== now.debounce) out[0x03] = inRange(next.debounce, 8, 'Debounce', 1) - 1;
   set(0x16, next.tapMs, now.tapMs, 127, 'Tap time');
   set(0x18, next.sleepHalfMinutes, now.sleepHalfMinutes, 255, 'Sleep time');
+  if (next.knobLighting !== now.knobLighting) out[0x1a] = next.knobLighting ? 1 : 0;
   set(0x75, next.perKeyBrightness, now.perKeyBrightness, 4, 'Per-key brightness');
   return out;
 }
@@ -151,3 +167,15 @@ export const SLOT = {
   0: 61, p: 62, semicolon: 63, slash: 64, minus: 67, lbracket: 68, quote: 69, equal: 73, rbracket: 74,
   backspace: 79, backslash: 80, enter: 81, rshift: 82, left: 83, up: 88, down: 89, knob: 91, delete: 92, pgup: 93, pgdn: 94, right: 95,
 };
+
+// The lighting in the firmware's factory template. Painted key colours are not part of it.
+export function factoryLighting(config, palette) {
+  Object.assign(config, {
+    effect: 11,
+    effects: Object.fromEntries(Object.keys(config.effects).map(n => [n, { brightness: 4, speed: 3, colour: MULTICOLOUR }])),
+    side: { mode: 1, colour: 0, brightness: 4, speed: 2 },
+    perKeyBrightness: 4,
+  });
+  const standard = [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0, 255, 0, 255, 0, 255, 255, 255, 255, 255];
+  return palette.map((byte, i) => (i < 23 * 21 ? standard[i % 21] : byte));
+}

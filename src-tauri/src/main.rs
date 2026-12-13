@@ -3,9 +3,15 @@
 // feature report 6 (collection 6); that code is at the end.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod knob;
+mod sound;
+
 use hidapi::{HidApi, HidDevice};
 use std::ffi::CString;
-use std::sync::{mpsc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc, Mutex,
+};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 struct Board {
@@ -20,7 +26,7 @@ struct Board {
 
 const BOARDS: [Board; 2] = [
     Board { vendor: 0x35ae, product: 0x02a4, usage_page: 0xff00, usage: 2, report: 0, size: 64, commands: None },
-    // Womier receiver: key layers, key colours, macros, settings, colour table, and their reads.
+    // Womier receiver: key layers, key colours, macros, settings, colour table, their reads, and the battery level.
     Board {
         vendor: 0x3554,
         product: 0xfa09,
@@ -28,7 +34,7 @@ const BOARDS: [Board; 2] = [
         usage: 2,
         report: 0x13,
         size: 19,
-        commands: Some(&[0x01, 0x02, 0x03, 0x04, 0x09, 0x41, 0x42, 0x43, 0x44, 0x49]),
+        commands: Some(&[0x01, 0x02, 0x03, 0x04, 0x09, 0x41, 0x42, 0x43, 0x44, 0x49, 0x4a]),
     },
 ];
 
@@ -131,7 +137,7 @@ const WOMIER_REPORT: u8 = 6;
 const WOMIER_SIZE: usize = 520; // report ID included
 
 #[derive(Default)]
-struct Womier(Mutex<Option<HidDevice>>);
+struct Womier(Mutex<Option<HidDevice>>, AtomicBool); // the flag: live colours are showing
 
 // Collection 5 has the same usage but is the bootloader channel, so the collection number must match too.
 fn find_womier(api: &HidApi) -> Option<CString> {
@@ -145,9 +151,11 @@ fn find_womier(api: &HidApi) -> Option<CString> {
         .map(|d| d.path().to_owned())
 }
 
-// The settings commands the page uses: key layers, settings, macros, key colours, colour table, and their reads.
+const LIVE_COLOURS: u8 = 0x08;
+
+// What the page uses: key layers, settings, macros, key colours, colour table and their reads, and live colours.
 fn womier_command_allowed(command: u8) -> bool {
-    matches!(command & 0x7f, 0x03..=0x06 | 0x0a)
+    command == LIVE_COLOURS || matches!(command & 0x7f, 0x03..=0x06 | 0x0a)
 }
 
 #[tauri::command]
@@ -171,6 +179,9 @@ fn womier_send(data: Vec<u8>, womier: State<Womier>) -> Result<(), String> {
     }
     let slot = womier.0.lock().unwrap();
     let device = slot.as_ref().ok_or("The keyboard is not open")?;
+    if data[0] == LIVE_COLOURS {
+        womier.1.store(data[1] == 0, Ordering::Relaxed);
+    }
     let mut report = vec![WOMIER_REPORT];
     report.extend_from_slice(&data);
     device.send_feature_report(&report).map_err(|e| e.to_string())
@@ -192,16 +203,28 @@ fn womier_close(womier: State<Womier>) {
     *womier.0.lock().unwrap() = None;
 }
 
+// Closing the window during music lighting leaves the page no time to end it, so the keyboard's own lighting comes back here.
+fn end_live_colours(womier: &Womier) {
+    if !womier.1.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    if let Some(device) = womier.0.lock().unwrap().as_ref() {
+        let mut report = vec![0u8; WOMIER_SIZE];
+        report[..8].copy_from_slice(&[WOMIER_REPORT, LIVE_COLOURS, 2, 0, 1, 0, 3, 0]);
+        device.send_feature_report(&report).ok();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn only_settings_commands_are_allowed() {
-        for ok in [0x03, 0x04, 0x05, 0x06, 0x0a, 0x83, 0x84, 0x85, 0x86, 0x8a] {
+        for ok in [0x08, 0x03, 0x04, 0x05, 0x06, 0x0a, 0x83, 0x84, 0x85, 0x86, 0x8a] {
             assert!(womier_command_allowed(ok));
         }
-        for bad in [0x00, 0x01, 0x02, 0x07, 0x08, 0x0b, 0x75, 0x5a, 0xaa, 0xff] {
+        for bad in [0x00, 0x01, 0x02, 0x07, 0x88, 0x0b, 0x75, 0x5a, 0xaa, 0xff] {
             assert!(!womier_command_allowed(bad));
         }
     }
@@ -237,9 +260,17 @@ fn main() {
     tauri::Builder::default()
         .manage(Links::default())
         .manage(Womier::default())
+        .manage(sound::Sound::default())
+        .manage(knob::Knob::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                end_live_colours(&window.state::<Womier>());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             hid_present, hid_open, hid_write, hid_close,
-            womier_present, womier_open, womier_send, womier_receive, womier_close
+            womier_present, womier_open, womier_send, womier_receive, womier_close,
+            sound::audio_start, sound::audio_samples, sound::audio_stop, knob::knob_set
         ])
         .run(tauri::generate_context!())
         .expect("the app failed to start");

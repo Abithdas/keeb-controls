@@ -4,7 +4,7 @@ import { createFakeWomier, createFakeReceiver } from '../spike/fake-womier.js';
 import { createWomier, openWomier } from '../src/womier/device.js';
 import { createHistory } from '../src/history.js';
 import * as app from '../src/womier/app.js';
-import { decodeConfig, setPaletteColour } from '../src/womier/protocol.js';
+import { decodeConfig, factoryLighting, setPaletteColour } from '../src/womier/protocol.js';
 import { MACRO_BYTES, decodeMacros, encodeMacros, macroUsedBytes } from '../src/womier/macros.js';
 import { packet } from '../src/womier/wireless.js';
 import { KEYS, FN_SLOT, FACTORY_LAYERS } from '../src/womier/keyboard.js';
@@ -93,9 +93,9 @@ test('a backup restores known settings only and bad files are refused', async ()
   const start = history.current;
   const saved = app.parseBackup(JSON.stringify(app.createBackup(start)));
   await controller.apply(s => app.editConfig(s, c => { c.effect = 3; c.sleepHalfMinutes = 60; }));
-  saved.state.config[0x1a] = 99; // a byte this app does not understand
+  saved.state.config[0x10] = 99; // a byte this app does not understand
   await controller.apply(s => app.withBackup(s, saved.state));
-  assert.equal(raw.store['84:0'][0x1a], start.config[0x1a]);
+  assert.equal(raw.store['84:0'][0x10], start.config[0x10]);
   assert.equal(decodeConfig(history.current.config).effect, decodeConfig(start.config).effect);
   assert.throws(() => app.parseBackup('{"app":"rogue65-backup"}'), /not a Womier/);
   const bad = app.createBackup(start);
@@ -182,4 +182,28 @@ test('the cable is preferred over the receiver, and what the user picked wins', 
   assert.equal(await openWomier({ getDevices: async () => [receiver, cable] }, { ask: false }), cable);
   assert.equal(await openWomier({ getDevices: async () => [receiver] }, { ask: false }), receiver);
   assert.equal(await openWomier({ getDevices: async () => [cable], requestDevice: async () => [receiver] }, { ask: true }), receiver);
+});
+
+test('the factory lighting reset changes lighting only and can be undone', async () => {
+  const { raw, controller, history } = await connected();
+  const start = raw.dump();
+  await controller.apply(s => app.editConfig(s, c => { s.palette = [...factoryLighting(c, s.palette)]; }));
+  const config = decodeConfig(history.current.config);
+  assert.deepEqual([config.effect, config.effects[1], config.side.mode], [11, { brightness: 4, speed: 3, colour: 7 }, 1]);
+  assert.equal(config.debounce, decodeConfig(start['84:0']).debounce);
+  assert.deepEqual([...raw.store['8a:0'].slice(21, 27)], [255, 0, 0, 0, 255, 0]);
+  assert.deepEqual(raw.store['86:0'], start['86:0']);
+  await controller.undo();
+  assert.deepEqual(raw.dump(), start);
+});
+
+test('the knob mode is one byte', async () => {
+  const { raw, controller } = await connected();
+  const start = raw.store['84:0'];
+  await controller.apply(s => app.editConfig(s, c => { c.knobLighting = true; }));
+  assert.deepEqual([...raw.store['84:0']].flatMap((b, i) => (b === start[i] ? [] : [[i, b]])), [[0x1a, 1]]);
+});
+
+test('the battery level is read over 2.4G', async () => {
+  assert.equal(await createWomier(createFakeReceiver(), quick).battery(), 87);
 });

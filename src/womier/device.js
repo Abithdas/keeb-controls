@@ -1,6 +1,6 @@
 // Reads and writes whole blocks on a WebHID-like device, by cable or through the 2.4G receiver.
 // Every write is read back and compared.
-import { VENDOR, PRODUCT, REPORT_ID, BLOCKS, readRequest, writeRequest, parseReply } from './protocol.js';
+import { VENDOR, PRODUCT, REPORT_ID, BLOCKS, readRequest, writeRequest, parseReply, liveFrame, liveStop } from './protocol.js';
 import { RECEIVER_VENDOR, RECEIVER_PRODUCT, RECEIVER_REPORT, createWirelessLink } from './wireless.js';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -43,6 +43,8 @@ function createCableLink(raw, delay) {
       await raw.sendFeatureReport(REPORT_ID, writeRequest(name, data, index));
       await delay(120);
     },
+    live: frame => raw.sendFeatureReport(REPORT_ID, liveFrame(frame)),
+    stopLive: () => raw.sendFeatureReport(REPORT_ID, liveStop()),
     wireless: false,
   };
 }
@@ -72,6 +74,10 @@ export function createWomier(raw, { delay = sleep, waits } = {}) {
     read: (name, index = 0) => enqueue(() => link.read(name, index)),
     write: (name, data, index = 0) => writeBlocks([{ name, data, index }]),
     writeBlocks,
+    // Battery only over 2.4G, live colours only by cable.
+    battery: () => enqueue(() => link.battery()),
+    live: frame => enqueue(() => link.live(frame)),
+    stopLive: () => enqueue(() => link.stopLive()),
     async readAll(progress = () => {}) {
       const all = {};
       const total = Object.values(BLOCKS).reduce((n, b) => n + b.indexes, 0);

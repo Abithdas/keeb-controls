@@ -9,13 +9,14 @@ export function createFakeWomier() {
   for (let i = 0; i < 4; i++) store[`85:${i}`] = new Uint8Array(512);
   let asked = null;
   return {
-    vendorId: 0x258a, productId: 0x010c, opened: true, lose: false, store, writes: [],
+    vendorId: 0x258a, productId: 0x010c, opened: true, lose: false, store, writes: [], frames: [],
     collections: [{ featureReports: [{ reportId: 6 }] }],
     dump: () => structuredClone(store),
     async open() { this.opened = true; },
     async close() { this.opened = false; },
     async sendFeatureReport(id, data) {
       if (id !== 6 || data.length !== 519) throw new Error('Wrong report');
+      if (data[0] === 0x08) { this.frames.push(data.slice(0, 7 + data[5] + 256 * data[6])); return; }
       const cmd = data[0] | 0x80;
       const index = cmd === 0x85 ? data[4] : data[1];
       const at = `${hex(cmd)}:${index}`;
@@ -49,6 +50,13 @@ export function createFakeReceiver({ drop = () => false, keyboard = createFakeWo
       if (id !== 0x13 || out.length !== 19 || out[18] !== sum(out)) throw new Error('Wrong packet');
       if (this.asleep || drop(count++)) return;
       const [cmd, packets, number, head] = out;
+      if (cmd === 0x4a) {
+        const bytes = Uint8Array.from([0x4a, 1, 0, 2, 87, 1, ...Array(13).fill(0)]);
+        bytes[18] = sum(bytes);
+        const event = Object.assign(new Event('inputreport'), { reportId: 0x13, data: new DataView(bytes.buffer) });
+        setTimeout(() => raw.dispatchEvent(event), 0);
+        return;
+      }
       const at = `${names[cmd & 0x3f]}:${head >> 4}`;
       const store = keyboard.store[at];
       const size = at === '8a:0' ? 490 : store.length;
