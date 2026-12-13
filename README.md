@@ -56,7 +56,7 @@ Lighting per app and night work for the keyboard whose page is open. Each switch
 
 - "Original" is what the keyboard held at the first connection since the app was opened.
 - Backups and profiles are kept by the app or browser you made them in. Export them to keep a file.
-- Every card says whether it works by cable, over 2.4G or both. What does not work over the current connection is blurred.
+- Every card says whether it works by cable, over 2.4G or both. Using one that needs the other connection shows a short message.
 
 ## Development
 
