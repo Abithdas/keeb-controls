@@ -5,13 +5,15 @@
   if (!tauri?.core) return;
   const { invoke } = tauri.core;
   const target = new EventTarget();
-  const rogue = {
-    vendorId: 0x35ae, productId: 0x02a4, collections: [{ usagePage: 0xff00, usage: 2 }],
+  // `n` is the keyboard's place in the Rust code's BOARDS list.
+  const packets = (n, info) => Object.assign(new EventTarget(), info, {
     opened: false, oninputreport: null,
-    async open() { await invoke('hid_open'); this.opened = true; },
-    async close() { this.opened = false; await invoke('hid_close'); },
-    async sendReport(_id, data) { await invoke('hid_write', { data: Array.from(data) }); },
-  };
+    async open() { await invoke('hid_open', { n }); this.opened = true; },
+    async close() { this.opened = false; await invoke('hid_close', { n }); },
+    async sendReport(_id, data) { await invoke('hid_write', { n, data: Array.from(data) }); },
+  });
+  const rogue = packets(0, { vendorId: 0x35ae, productId: 0x02a4, collections: [{ usagePage: 0xff00, usage: 2 }] });
+  const receiver = packets(1, { vendorId: 0x3554, productId: 0xfa09, collections: [{ usagePage: 0xff02, usage: 2, outputReports: [{ reportId: 0x13 }] }] });
   const womier = {
     vendorId: 0x258a, productId: 0x010c, collections: [{ usagePage: 0xff00, usage: 1, featureReports: [{ reportId: 6 }] }],
     opened: false,
@@ -20,16 +22,27 @@
     async sendFeatureReport(_id, data) { await invoke('womier_send', { data: Array.from(data) }); },
     async receiveFeatureReport() { return new DataView(Uint8Array.from(await invoke('womier_receive')).buffer); },
   };
-  const keyboards = [{ raw: rogue, command: 'hid_present', seen: false }, { raw: womier, command: 'womier_present', seen: false }];
-  const present = k => invoke(k.command).catch(() => false);
+  const keyboards = [
+    { raw: rogue, command: 'hid_present', n: 0, seen: false },
+    { raw: womier, command: 'womier_present', seen: false }, // the cable comes before the receiver, so it is the one picked
+    { raw: receiver, command: 'hid_present', n: 1, seen: false },
+  ];
+  const present = k => invoke(k.command, { n: k.n }).catch(() => false);
   const connected = async () => {
     const found = await Promise.all(keyboards.map(present));
     return keyboards.filter((_, i) => found[i]).map(k => k.raw);
   };
   const fire = (type, raw) => { const event = new Event(type); event.device = raw; target.dispatchEvent(event); };
 
-  tauri.event.listen('hid-input', e => rogue.oninputreport?.({ data: new DataView(Uint8Array.from(e.payload).buffer) }));
-  tauri.event.listen('hid-disconnect', () => { rogue.opened = false; fire('disconnect', rogue); });
+  for (const { raw, n } of keyboards.filter(k => k.n !== undefined)) {
+    tauri.event.listen(`hid-input-${n}`, e => {
+      const event = new Event('inputreport');
+      Object.assign(event, { reportId: n === 1 ? 0x13 : 0, data: new DataView(Uint8Array.from(e.payload).buffer) });
+      raw.oninputreport?.(event);
+      raw.dispatchEvent(event);
+    });
+    tauri.event.listen(`hid-disconnect-${n}`, () => { raw.opened = false; fire('disconnect', raw); });
+  }
 
   // Plugging the cable in later connects by itself, like Chrome's "connect" event.
   setInterval(async () => {

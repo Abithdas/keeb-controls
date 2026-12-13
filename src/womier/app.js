@@ -9,16 +9,17 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const joined = pages => Uint8Array.from(pages.flatMap(p => [...p]));
 
 // State is plain arrays, so history, files and comparisons all work on it. `macros` is null when their form is unknown.
-export async function readState(womier) {
+export async function readState(womier, progress) {
   const read = async () => {
-    const raw = await womier.readAll();
+    const raw = await womier.readAll(progress);
     let macros = null;
     try { macros = decodeMacros(joined(raw.macro)); } catch (error) { if (!(error instanceof RangeError)) throw error; }
     return { config: [...raw.config[0]], layers: raw.layer.map(decodeLayer), perkey: [...raw.perkey[0]], palette: [...raw.palette[0]], macros };
   };
   const first = await read();
   decodeConfig(first.config); // throws when this is not a settings block
-  if (!same(first, await read())) throw new Error('The keyboard gave two different answers. Close the official Womier app, then reconnect');
+  // By cable another program can mix up replies, so two reads must agree. Over 2.4G every packet is checked and a second read is slow.
+  if (!womier.wireless && !same(first, await read())) throw new Error('The keyboard gave two different answers. Close the official Womier app, then reconnect');
   return first;
 }
 
@@ -109,8 +110,8 @@ export function createWomierController({ womier, history }) {
       await write(original);
       if (!same(original, history.current)) history.commit(original);
     }),
-    refresh: () => enqueue(async () => {
-      const state = await readState(womier);
+    refresh: progress => enqueue(async () => {
+      const state = await readState(womier, progress);
       unsure = false;
       if (!same(state, history.current)) history.commit(state);
     }),

@@ -117,3 +117,8 @@ button.recording { background: #a33a44; border-color: #a33a44; color: #fff; }
 #profiles .profile button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
 #combo { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 .75rem; }
 #combo .row { justify-content: flex-start; }
+/* A 2.4G save takes seconds: show that it is still going. */
+body.busy { cursor: progress; }
+body.busy::before { content: ''; position: fixed; inset: 0 0 auto; height: 3px; z-index: 10; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat; animation: busy 1.2s linear infinite; }
+@keyframes busy { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+@media (prefers-reduced-motion: reduce) { body.busy::before { animation: none; background: var(--accent); } }

@@ -21,6 +21,6 @@ Browser app for the lighting on a Lethal Black Rogue 65, with undo, redo and sav
 
 ## Womier L65
 
-Open `womier.html`, or use the keyboard switch at the top of the page. USB cable and wired mode only.
+Open `womier.html`, or use the keyboard switch at the top of the page. It works over the USB cable and through the 2.4G receiver, not over Bluetooth.
 It covers effects, per-key colours, the side light, four key layers, macros, sleep, debounce and tap time.
 Not included: music lighting and firmware updates. See `docs/womier-protocol.md` for what is tested.

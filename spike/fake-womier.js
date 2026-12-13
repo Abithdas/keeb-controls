@@ -33,3 +33,49 @@ export function createFakeWomier() {
     },
   };
 }
+
+// The same keyboard behind its 2.4G receiver. `drop(count)` says whether the count-th packet in either direction is lost.
+export function createFakeReceiver({ drop = () => false, keyboard = createFakeWomier() } = {}) {
+  const names = { 1: '83', 2: '86', 3: '85', 4: '84', 9: '8a' };
+  const sum = bytes => (0x13 + bytes.slice(0, 18).reduce((a, b) => a + b, 0)) & 255;
+  const partial = {};
+  let count = 0;
+  const raw = Object.assign(new EventTarget(), {
+    vendorId: 0x3554, productId: 0xfa09, opened: true, keyboard, asleep: false,
+    collections: [{ usagePage: 0xff02, usage: 2, outputReports: [{ reportId: 0x13 }], inputReports: [{ reportId: 0x13 }] }],
+    async open() { this.opened = true; },
+    async close() { this.opened = false; },
+    async sendReport(id, out) {
+      if (id !== 0x13 || out.length !== 19 || out[18] !== sum(out)) throw new Error('Wrong packet');
+      if (this.asleep || drop(count++)) return;
+      const [cmd, packets, number, head] = out;
+      const at = `${names[cmd & 0x3f]}:${head >> 4}`;
+      const store = keyboard.store[at];
+      const size = at === '8a:0' ? 490 : store.length;
+      const reply = (n, length, data) => {
+        const bytes = new Uint8Array(19);
+        bytes.set([cmd, Math.ceil(size / 14), n, (head & 0xf0) | length, ...data]);
+        bytes[18] = sum(bytes);
+        if (drop(count++)) return;
+        const event = new Event('inputreport');
+        Object.assign(event, { reportId: 0x13, data: new DataView(bytes.buffer) });
+        setTimeout(() => raw.dispatchEvent(event), 0);
+      };
+      if (cmd & 0x40) {
+        for (let n = 0; n * 14 < size; n++) { const data = store.slice(n * 14, Math.min(size, (n + 1) * 14)); reply(n, data.length, data); }
+        return;
+      }
+      const data = out.slice(4, 4 + (head & 15));
+      (partial[at] ??= new Map()).set(number, data);
+      if (partial[at].size === packets) { // stored only once every packet is there
+        const next = Uint8Array.from(store);
+        for (const [n, d] of partial[at]) next.set(d, n * 14);
+        keyboard.store[at] = next;
+        keyboard.writes.push(`${cmd.toString(16)}:${head >> 4}`);
+        delete partial[at];
+      }
+      reply(number, data.length, data);
+    },
+  });
+  return raw;
+}

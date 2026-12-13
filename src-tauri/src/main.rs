@@ -1,5 +1,6 @@
 // Talks to the settings channel of the two supported keyboards for the page. Nothing else is opened.
-// Rogue 65: usage page 0xFF00, usage 2. Womier L65: feature report 6 (collection 6); the code is at the end.
+// Rogue 65 and the Womier L65's 2.4G receiver send packets both ways (BOARDS). The Womier L65 on its cable uses
+// feature report 6 (collection 6); that code is at the end.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use hidapi::{HidApi, HidDevice};
@@ -7,11 +8,29 @@ use std::ffi::CString;
 use std::sync::{mpsc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-const VENDOR: u16 = 0x35ae;
-const PRODUCT: u16 = 0x02a4;
-const USAGE_PAGE: u16 = 0xff00;
-const USAGE: u16 = 2;
-const REPORT: usize = 64;
+struct Board {
+    vendor: u16,
+    product: u16,
+    usage_page: u16,
+    usage: u16,
+    report: u8,
+    size: usize, // without the report ID
+    commands: Option<&'static [u8]>, // the only first bytes the page may send
+}
+
+const BOARDS: [Board; 2] = [
+    Board { vendor: 0x35ae, product: 0x02a4, usage_page: 0xff00, usage: 2, report: 0, size: 64, commands: None },
+    // Womier receiver: key layers, key colours, macros, settings, colour table, and their reads.
+    Board {
+        vendor: 0x3554,
+        product: 0xfa09,
+        usage_page: 0xff02,
+        usage: 2,
+        report: 0x13,
+        size: 19,
+        commands: Some(&[0x01, 0x02, 0x03, 0x04, 0x09, 0x41, 0x42, 0x43, 0x44, 0x49]),
+    },
+];
 
 enum Msg {
     Write(Vec<u8>),
@@ -19,39 +38,43 @@ enum Msg {
 }
 
 #[derive(Default)]
-struct Link(Mutex<Option<mpsc::Sender<Msg>>>);
+struct Links([Mutex<Option<mpsc::Sender<Msg>>>; 2]);
 
-fn find(api: &HidApi) -> Option<CString> {
+fn board(n: usize) -> Result<&'static Board, String> {
+    BOARDS.get(n).ok_or_else(|| "Unknown keyboard".to_string())
+}
+
+fn find(api: &HidApi, b: &Board) -> Option<CString> {
     api.device_list()
-        .find(|d| d.vendor_id() == VENDOR && d.product_id() == PRODUCT && d.usage_page() == USAGE_PAGE && d.usage() == USAGE)
+        .find(|d| d.vendor_id() == b.vendor && d.product_id() == b.product && d.usage_page() == b.usage_page && d.usage() == b.usage)
         .map(|d| d.path().to_owned())
 }
 
 #[tauri::command]
-fn hid_present() -> bool {
-    HidApi::new().map(|api| find(&api).is_some()).unwrap_or(false)
+fn hid_present(n: usize) -> bool {
+    board(n).is_ok_and(|b| HidApi::new().is_ok_and(|api| find(&api, b).is_some()))
 }
 
 #[tauri::command]
-fn hid_open(app: AppHandle, link: State<Link>) -> Result<(), String> {
-    let mut slot = link.0.lock().unwrap();
+fn hid_open(n: usize, app: AppHandle, links: State<Links>) -> Result<(), String> {
+    let b = board(n)?;
+    let mut slot = links.0[n].lock().unwrap();
     if slot.is_some() {
         return Ok(());
     }
     let api = HidApi::new().map_err(|e| e.to_string())?;
-    let path = find(&api).ok_or("The Rogue 65 was not found")?;
+    let path = find(&api, b).ok_or("The keyboard was not found")?;
     let device = api.open_path(&path).map_err(|e| e.to_string())?;
     let (tx, rx) = mpsc::channel::<Msg>();
     *slot = Some(tx);
     std::thread::spawn(move || {
-        let mut buf = [0u8; REPORT + 1];
+        let mut buf = [0u8; 65];
         let mut lost = false;
         'run: loop {
             loop {
                 match rx.try_recv() {
                     Ok(Msg::Write(data)) => {
-                        // Report ID 0 goes in front of the 64 data bytes.
-                        let mut out = vec![0u8];
+                        let mut out = vec![b.report];
                         out.extend_from_slice(&data);
                         if device.write(&out).is_err() {
                             lost = true;
@@ -62,10 +85,12 @@ fn hid_open(app: AppHandle, link: State<Link>) -> Result<(), String> {
                     Err(mpsc::TryRecvError::Empty) => break,
                 }
             }
-            match device.read_timeout(&mut buf, 20) {
+            match device.read_timeout(&mut buf, 5) {
                 Ok(0) => {}
-                Ok(n) => {
-                    app.emit("hid-input", buf[..n].to_vec()).ok();
+                Ok(len) => {
+                    // A numbered report arrives with its ID in front; the page gets only the data.
+                    let start = usize::from(b.report != 0);
+                    app.emit(&format!("hid-input-{n}"), buf[start..len].to_vec()).ok();
                 }
                 Err(_) => {
                     lost = true;
@@ -73,28 +98,29 @@ fn hid_open(app: AppHandle, link: State<Link>) -> Result<(), String> {
                 }
             }
         }
-        *app.state::<Link>().0.lock().unwrap() = None;
+        *app.state::<Links>().0[n].lock().unwrap() = None;
         if lost {
-            app.emit("hid-disconnect", ()).ok();
+            app.emit(&format!("hid-disconnect-{n}"), ()).ok();
         }
     });
     Ok(())
 }
 
 #[tauri::command]
-fn hid_write(data: Vec<u8>, link: State<Link>) -> Result<(), String> {
-    if data.len() != REPORT {
-        return Err(format!("A report is {REPORT} bytes"));
+fn hid_write(n: usize, data: Vec<u8>, links: State<Links>) -> Result<(), String> {
+    let b = board(n)?;
+    if data.len() != b.size || b.commands.is_some_and(|allowed| !allowed.contains(&data[0])) {
+        return Err("That is not a settings packet".to_string());
     }
-    match link.0.lock().unwrap().as_ref() {
+    match links.0[n].lock().unwrap().as_ref() {
         Some(tx) => tx.send(Msg::Write(data)).map_err(|_| "The keyboard is not open".to_string()),
         None => Err("The keyboard is not open".to_string()),
     }
 }
 
 #[tauri::command]
-fn hid_close(link: State<Link>) {
-    if let Some(tx) = link.0.lock().unwrap().take() {
+fn hid_close(n: usize, links: State<Links>) {
+    if let Some(tx) = links.0.get(n).and_then(|link| link.lock().unwrap().take()) {
         tx.send(Msg::Stop).ok();
     }
 }
@@ -113,7 +139,7 @@ fn find_womier(api: &HidApi) -> Option<CString> {
         .find(|d| {
             d.vendor_id() == WOMIER_VENDOR
                 && d.product_id() == WOMIER_PRODUCT
-                && d.usage_page() == USAGE_PAGE
+                && d.usage_page() == 0xff00
                 && d.path().to_string_lossy().to_lowercase().contains("&col06#")
         })
         .map(|d| d.path().to_owned())
@@ -209,7 +235,7 @@ mod tests {
 
 fn main() {
     tauri::Builder::default()
-        .manage(Link::default())
+        .manage(Links::default())
         .manage(Womier::default())
         .invoke_handler(tauri::generate_handler![
             hid_present, hid_open, hid_write, hid_close,

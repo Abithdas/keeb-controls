@@ -1,15 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFakeWomier } from '../spike/fake-womier.js';
+import { createFakeWomier, createFakeReceiver } from '../spike/fake-womier.js';
 import { createWomier, openWomier } from '../src/womier/device.js';
 import { createHistory } from '../src/history.js';
 import * as app from '../src/womier/app.js';
 import { decodeConfig, setPaletteColour } from '../src/womier/protocol.js';
 import { MACRO_BYTES, decodeMacros, encodeMacros, macroUsedBytes } from '../src/womier/macros.js';
+import { packet } from '../src/womier/wireless.js';
 import { KEYS, FN_SLOT, FACTORY_LAYERS } from '../src/womier/keyboard.js';
 import { catalog, describe, isSpecial } from '../src/womier/keys.js';
 
-const quick = { delay: async () => {} };
+const quick = { delay: async () => {}, waits: { first: 30, gap: 15, giveUp: 200 } };
 async function connected() {
   const raw = createFakeWomier();
   const womier = createWomier(raw, quick);
@@ -140,4 +141,45 @@ test('connecting picks the settings channel and never the bootloader one', async
   assert.equal(await openWomier({ getDevices: async () => [boot, right] }, { ask: false }), right);
   assert.equal(await openWomier({ getDevices: async () => [boot] }, { ask: false }), null);
   await assert.rejects(openWomier({ getDevices: async () => [], requestDevice: async () => [boot] }, { ask: true }), /settings channel/);
+});
+
+test('over 2.4G the same state is read and written, even when one packet in five is lost', async () => {
+  const cable = await connected();
+  const raw = createFakeReceiver({ drop: n => n % 5 === 3 });
+  const womier = createWomier(raw, quick);
+  assert.equal(womier.wireless, true);
+  const history = createHistory(await app.readState(womier));
+  assert.deepEqual(history.current, cable.history.current);
+  const controller = app.createWomierController({ womier, history });
+  const start = raw.keyboard.dump();
+  await controller.apply(s => {
+    s.layers[1][7] = [0, 0, 0, 5];
+    s.macros[0].events = key(4);
+    s.perkey = s.perkey.map(() => 9);
+    s.palette = [...setPaletteColour(s.palette, 1, 0, [1, 2, 3])];
+  });
+  assert.deepEqual(raw.keyboard.writes, ['1:1', '2:0', '9:0', '3:0', '4:0']);
+  assert.deepEqual([...raw.keyboard.store['83:0']], [...start['83:0']]);
+  assert.deepEqual([...raw.keyboard.store['83:1'].slice(28, 32)], [0, 0, 0, 5]);
+  await controller.undo();
+  assert.deepEqual(raw.keyboard.dump(), start);
+});
+
+test('2.4G packets match what the real keyboard accepted', () => {
+  assert.deepEqual([...packet(0x44, 0)], [0x44, 1, 0, 0, ...Array(14).fill(0xff), 0x4a]);
+  assert.deepEqual([...packet(4, 0, [0x5a, 0xa5], 10, 9)].slice(0, 6), [4, 10, 9, 2, 0x5a, 0xa5]);
+});
+
+test('a sleeping keyboard is reported instead of waiting forever', async () => {
+  const raw = createFakeReceiver();
+  raw.asleep = true;
+  await assert.rejects(createWomier(raw, quick).read('config'), /press a key to wake it/);
+});
+
+test('the cable is preferred over the receiver, and what the user picked wins', async () => {
+  const cable = createFakeWomier();
+  const receiver = createFakeReceiver();
+  assert.equal(await openWomier({ getDevices: async () => [receiver, cable] }, { ask: false }), cable);
+  assert.equal(await openWomier({ getDevices: async () => [receiver] }, { ask: false }), receiver);
+  assert.equal(await openWomier({ getDevices: async () => [cable], requestDevice: async () => [receiver] }, { ask: true }), receiver);
 });

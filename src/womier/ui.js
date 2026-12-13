@@ -1,4 +1,4 @@
-import { openWomier, createWomier } from './device.js';
+import { openWomier, createWomier, isReceiver } from './device.js';
 import { readState, createWomierController, createBackup, parseBackup, withBackup, editConfig, loadProfiles, saveProfile, deleteProfile, importProfiles, withProfile } from './app.js';
 import { EFFECTS, PER_KEY_EFFECT, MULTICOLOUR, COLOUR_SLOTS, SIDE_MODES, LAYER_NAMES, decodeConfig, keyColour, setKeyColour, paletteColour, setPaletteColour } from './protocol.js';
 import { KEYS, FN_SLOT, FACTORY_LAYERS } from './keyboard.js';
@@ -22,6 +22,7 @@ const LAYER_NOTES = [
 let controller = null;
 let history = null; // kept across reconnects, so undo survives a replug
 let device = null;
+let busy = 0; // actions still talking to the keyboard
 let backup = null;
 let tab = 'lighting';
 let layer = 0;
@@ -41,14 +42,16 @@ const macrosTab = createMacrosTab({
 async function run(action, { quiet = false } = {}) {
   if (!quiet) $('banner').hidden = true;
   let ok = true;
+  document.body.classList.toggle('busy', ++busy > 0);
   try {
     await action();
   } catch (error) {
     ok = false;
     const text = error.message.replace(/\.$/, '');
-    $('banner').textContent = error instanceof RangeError || text.includes('Womier app') ? `${text}.` : `${text}. If this keeps happening: close the official Womier app, then reconnect.`;
+    $('banner').textContent = error instanceof RangeError || /Womier app|2\.4G/.test(text) ? `${text}.` : `${text}. If this keeps happening: close the official Womier app, then reconnect.`;
     $('banner').hidden = false;
   }
+  document.body.classList.toggle('busy', --busy > 0);
   render();
   return ok;
 }
@@ -405,6 +408,9 @@ window.addEventListener('keydown', event => {
 });
 
 // Connection
+const showProgress = womier => (done, total) => {
+  if (womier.wireless) $('status').textContent = `Reading the keyboard over 2.4G, ${done} of ${total}…`;
+};
 let connecting = false;
 async function connect(ask) {
   if (connecting) return;
@@ -412,18 +418,18 @@ async function connect(ask) {
   try {
     const raw = await openWomier(navigator.hid, { ask });
     if (!raw) {
-      if (ask && !controller) $('status').textContent = 'No keyboard was picked. It is listed as "Gaming Keyboard" when the USB cable is in and wired mode is on.';
+      if (ask && !controller) $('status').textContent = 'No keyboard was picked. It is listed as "Gaming Keyboard" by cable and "2.4G Wireless Receiver" over 2.4G.';
       return;
     }
     $('status').textContent = 'Reading the keyboard…';
     const womier = createWomier(raw);
-    const state = await readState(womier);
+    const state = await readState(womier, showProgress(womier));
     if (!history) history = createHistory(state);
     else if (!same(state, history.current)) history.commit(state);
     if (!backup) saveBackup(state);
     device = raw;
     controller = createWomierController({ womier, history });
-    $('status').textContent = 'Connected. Your settings at first connection are kept as the original while this page stays open.';
+    $('status').textContent = `Connected ${womier.wireless ? 'over 2.4G. Changes take a few seconds to save' : 'by cable'}. Your settings at first connection are kept as the original while this page stays open.`;
   } catch (error) {
     $('status').textContent = 'Not connected.';
     throw error;
@@ -436,11 +442,14 @@ try { backup = parseBackup(localStorage.getItem(BACKUP_KEY) ?? ''); } catch { ba
 buildBoard();
 if (navigator.hid) {
   $('connect').onclick = () => run(() => connect(true));
-  navigator.hid.addEventListener('connect', () => { if (!controller) run(() => connect(false), { quiet: true }); });
+  navigator.hid.addEventListener('connect', event => {
+    // Plugging the cable in takes over from the receiver.
+    if (!controller || (isReceiver(device) && !isReceiver(event.device))) run(() => connect(false), { quiet: true });
+  });
   navigator.hid.addEventListener('disconnect', event => {
     if (event.device !== device) return;
     controller = device = null;
-    $('status').textContent = 'Keyboard disconnected. Plug it in and connect again.';
+    $('status').textContent = 'Keyboard disconnected. Plug in the cable or the 2.4G receiver and connect again.';
     render();
   });
   run(() => connect(false));
