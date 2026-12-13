@@ -116,7 +116,7 @@ test('a backup restores known settings only and bad files are refused', async ()
   assert.equal(decodeConfig(history.current.config).effect, decodeConfig(start.config).effect);
   assert.throws(() => app.parseBackup('{"app":"rogue65-backup"}'), /not a Womier/);
   const bad = app.createBackup(start);
-  bad.state.palette[0x1fa] = 0;
+  bad.state.palette[0] = 300;
   assert.throws(() => app.parseBackup(JSON.stringify(bad)), /damaged/);
 });
 
@@ -180,6 +180,7 @@ test('over 2.4G the same state is read and written, even when one packet in five
   assert.deepEqual([...raw.keyboard.store['83:0']], [...start['83:0']]);
   assert.deepEqual([...raw.keyboard.store['83:1'].slice(28, 32)], [0, 0, 0, 5]);
   await controller.undo();
+  start['8a:0'].set([0, 0], 0x1fa); // the end marker of the colour table is not sent over 2.4G
   assert.deepEqual(raw.keyboard.dump(), start);
 });
 
@@ -232,6 +233,24 @@ test('the cable is preferred over the receiver, and what the user picked wins', 
   assert.equal(await openWomier({ getDevices: async () => [receiver, cable] }, { ask: false }), cable);
   assert.equal(await openWomier({ getDevices: async () => [receiver] }, { ask: false }), receiver);
   assert.equal(await openWomier({ getDevices: async () => [cable], requestDevice: async () => [receiver] }, { ask: true }), receiver);
+});
+
+test('effect colours saved over 2.4G lose their end marker, and lighting can still be changed by cable', async () => {
+  const keyboard = createFakeWomier();
+  const radio = createWomier(createFakeReceiver({ keyboard }), quick);
+  await radio.write('palette', setPaletteColour(await radio.read('palette'), 1, 0, [1, 2, 3]));
+  assert.deepEqual([...keyboard.store['8a:0'].slice(0x1fa, 0x1fc)], [0, 0]);
+
+  const womier = createWomier(keyboard, quick);
+  const history = createHistory(await app.readState(womier));
+  const controller = app.createWomierController({ womier, history });
+  app.parseBackup(JSON.stringify(app.createBackup(history.current)));
+  await controller.apply(s => app.editConfig(s, c => { c.effect = 2; }));
+  assert.equal(keyboard.store['84:0'][0x0a], 2);
+  assert.deepEqual([...keyboard.store['8a:0'].slice(0x1fa, 0x1fc)], [0x5a, 0xa5]);
+  await controller.undo();
+  assert.deepEqual([...keyboard.store['8a:0'].slice(21, 24)], [1, 2, 3]);
+  assert.deepEqual([...keyboard.store['8a:0'].slice(0x1fa, 0x1fc)], [0x5a, 0xa5]);
 });
 
 test('the factory lighting reset changes lighting only and can be undone', async () => {

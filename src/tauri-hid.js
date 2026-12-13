@@ -34,14 +34,19 @@
   };
   const fire = (type, raw) => { const event = new Event(type); event.device = raw; target.dispatchEvent(event); };
 
+  // Tauri keeps a page's listeners after the page is gone and would call them for every packet, so a page takes its own away.
+  const listening = [];
+  const listen = (name, use) => listening.push(tauri.event.listen(name, use));
+  window.addEventListener('pagehide', () => listening.forEach(ready => ready.then(stop => stop())));
+
   for (const { raw, n } of keyboards.filter(k => k.n !== undefined)) {
-    tauri.event.listen(`hid-input-${n}`, e => {
+    listen(`hid-input-${n}`, e => {
       const event = new Event('inputreport');
       Object.assign(event, { reportId: n === 1 ? 0x13 : 0, data: new DataView(Uint8Array.from(e.payload).buffer) });
       raw.oninputreport?.(event);
       raw.dispatchEvent(event);
     });
-    tauri.event.listen(`hid-disconnect-${n}`, () => { raw.opened = false; fire('disconnect', raw); });
+    listen(`hid-disconnect-${n}`, () => { raw.opened = false; fire('disconnect', raw); });
   }
 
   // Plugging the cable in later connects by itself, like Chrome's "connect" event.

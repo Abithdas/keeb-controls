@@ -36,7 +36,8 @@ export function createFakeWomier() {
 }
 
 // The same keyboard behind its 2.4G receiver. Like the real one it collects writes in one buffer, shared by all blocks,
-// and stores the block when its last packet arrives, whatever the buffer holds then.
+// and stores the block when its last packet arrives, whatever the buffer holds then. The end of the colour table, which
+// no packet carries, so becomes zeros.
 // `drop(count)` says whether the count-th packet in either direction is lost.
 export function createFakeReceiver({ drop = () => false, keyboard = createFakeWomier() } = {}) {
   const names = { 1: '83', 2: '86', 3: '85', 4: '84', 9: '8a' };
@@ -79,7 +80,7 @@ export function createFakeReceiver({ drop = () => false, keyboard = createFakeWo
       raw.buffer.set(data, number * 14);
       if (number === packets - 1) {
         const next = Uint8Array.from(store);
-        next.set(raw.buffer.slice(0, size));
+        next.set(raw.buffer.slice(0, store.length));
         if (!keyboard.lose) keyboard.store[at] = next;
         keyboard.writes.push(`${cmd.toString(16)}:${head >> 4}`);
       }

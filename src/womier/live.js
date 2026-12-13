@@ -121,7 +121,12 @@ export function pictureSource({ show, status, painted, invoke, random = Math.ran
     const screen = createScreenFrame();
     const colours = polled(() => invoke('screen_colours'), 100, Array(COLUMNS * ROWS * 3).fill(0));
     draw = () => screen(colours());
-  } else draw = () => paintFrame(key => (show === 'mine' ? keyColour(painted(), key.slot) : [0, 0, 0]));
+  } else if (show === 'mine') {
+    draw = () => {
+      const colours = painted(); // a copy each time, so once per frame
+      return paintFrame(key => keyColour(colours, key.slot));
+    };
+  } else draw = () => paintFrame(() => [0, 0, 0]);
   return { frame: async () => draw(), stop: async () => {}, onend() {} };
 }
 

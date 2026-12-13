@@ -19,6 +19,7 @@ Commands: layer `01`, key colours `02`, macro `03`, settings `04`, colour table 
 - An awake keyboard answers a packet in 10 to 45 ms and sends the settings block in about 50 ms. One asleep stays silent until a key is pressed.
 - One packet at a time: with 2, 4 or 8 on their way, packets get lost, the write takes longer and wrong data is stored.
 - All writes are collected in one buffer, shared by all blocks. The last packet of a block stores whatever the buffer holds then. Reads do not touch it. So a block that is still in the buffer needs only its changed packets and the last one.
+- The colour table's end marker (`1FA`, `5A A5`) is not sent over 2.4G, so saving the table there leaves zeros. The colours are fine; the app puts the marker back with the next save by cable.
 - Measured in the Windows app: a settings change written and checked in about 140 ms (3 packets), before that about 590 ms (12 packets). Everything is read in about 2 s.
 - The public notes say key colours and layers 1-3 do not work over 2.4G. Here they read and write correctly.
 
