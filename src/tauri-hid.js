@@ -54,11 +54,20 @@
     }
   }, 1500);
 
-  // Knob gestures picked in the Womier page's Extras tab start again with the app. There are none unless picked.
+  // The app opens on the keyboard used last.
   try {
-    const { gestures } = JSON.parse(localStorage.getItem('womier.extras')) ?? {};
-    if (gestures?.length) invoke('knob_set', { gestures }).catch(() => {});
-  } catch { /* nothing saved */ }
+    const started = sessionStorage.getItem('keeb.started');
+    sessionStorage.setItem('keeb.started', 'yes');
+    if (!started && localStorage.getItem('keeb.page') === 'womier.html' && !location.pathname.endsWith('womier.html')) location.replace('womier.html');
+  } catch { /* no storage here */ }
+
+  // Knob gestures picked in the Womier's Knob page start again with the app. There are none unless picked.
+  (async () => {
+    const saved = JSON.parse(localStorage.getItem('womier.extras'))?.gestures;
+    if (!saved) return;
+    const { readGestures, gestureList } = await import('./gestures.js');
+    await invoke('knob_set', { gestures: gestureList(readGestures(saved)) });
+  })().catch(() => {}); // nothing saved, or another program has that key combination
 
   Object.defineProperty(navigator, 'hid', {
     configurable: true,

@@ -42,6 +42,9 @@ test('withEntry copies the state and changes one slot', async () => {
 test('the picker search matches names, ignores case and never offers type 19', () => {
   const all = filterCatalog('');
   assert.ok(all.every(g => g.keycodes.every(k => k.type !== 19)));
+  const names = all.flatMap(g => g.keycodes.map(k => k.name));
+  assert.ok(names.every(name => name.trim()));
+  assert.equal(names.filter(name => name === 'No key').length, 1);
   const hits = filterCatalog('play').flatMap(g => g.keycodes);
   assert.ok(hits.length > 0 && hits.every(k => k.name.toLowerCase().includes('play')));
 });

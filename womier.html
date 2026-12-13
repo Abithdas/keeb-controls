@@ -2,222 +2,246 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="theme-color" content="#111214">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Keeb Controls: Womier L65</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="src/style.css">
 <script src="src/tauri-hid.js"></script>
 </head>
-<body>
-<nav class="switch" aria-label="Keyboard">
-  <a href="index.html">Rogue 65</a>
-  <a href="womier.html" aria-current="page">Womier L65</a>
-</nav>
+<body data-works="both" data-connection="">
+<aside>
+  <h1>Keeb Controls</h1>
+  <nav class="devices" aria-label="Keyboard">
+    <a href="index.html">Rogue 65</a>
+    <a href="womier.html" aria-current="page">Womier L65</a>
+  </nav>
+  <div id="tabs" role="tablist" aria-label="Womier L65" aria-orientation="vertical">
+    <button type="button" role="tab" id="tab-lighting" aria-controls="lighting-panel" data-tab="lighting" data-icon="lighting">Lighting</button>
+    <button type="button" role="tab" id="tab-keys" aria-controls="keys-panel" data-tab="keys" data-icon="keys">Keys</button>
+    <button type="button" role="tab" id="tab-macros" aria-controls="macros-panel" data-tab="macros" data-icon="macros">Macros</button>
+    <button type="button" role="tab" id="tab-knob" aria-controls="knob-panel" data-tab="knob" data-icon="knob">Knob</button>
+    <button type="button" role="tab" id="tab-settings" aria-controls="settings-panel" data-tab="settings" data-icon="settings">Settings</button>
+  </div>
+  <div class="link">
+    <p id="status" role="status">Not connected</p>
+    <p id="battery" hidden></p>
+    <button id="connect">Connect</button>
+  </div>
+</aside>
+
+<div id="work">
 <header>
-  <h1>Keeb Controls <span>Womier L65</span></h1>
+  <h2 id="title"></h2>
   <div class="actions">
-    <select id="profile-select" aria-label="Lighting profile" disabled></select>
+    <select id="profile-select" aria-label="Load a lighting profile" disabled></select>
     <button id="profile-save" disabled title="Save the current lighting as a profile">Save profile</button>
-    <button id="undo" disabled title="Ctrl+Z">Undo</button>
-    <button id="redo" disabled title="Ctrl+Y">Redo</button>
-    <button id="restore" disabled>Restore original</button>
-    <button id="connect" class="primary">Connect keyboard</button>
+    <button id="undo" class="icon-button" disabled title="Undo (Ctrl+Z)" aria-label="Undo" data-icon="undo"></button>
+    <button id="redo" class="icon-button" disabled title="Redo (Ctrl+Y)" aria-label="Redo" data-icon="redo"></button>
   </div>
 </header>
-
 <p id="banner" role="alert" hidden></p>
-<p id="battery" class="note" hidden></p>
-<p id="status" role="status">Plug in the USB cable or the 2.4G receiver, close the official Womier app, then connect.</p>
 
-<section id="guide" class="card" aria-label="Getting started">
-  <h2>Getting started</h2>
+<section id="shared-board" class="stage">
+  <div class="case"><div id="board" role="group" aria-label="Keyboard. Move with the arrow keys."></div></div>
+</section>
+
+<section id="guide">
+  <h2>Connect your Womier L65</h2>
   <ol>
-    <li>Close the official Womier app. It and this page cannot use the keyboard at the same time.</li>
-    <li>Use the USB cable, or the 2.4G receiver with the keyboard's switch on 2.4G. The cable is faster. Bluetooth cannot be configured.</li>
-    <li>Press <b>Connect keyboard</b> and pick "Gaming Keyboard" (cable) or "2.4G Wireless Receiver". It is remembered, so later visits connect by themselves.</li>
-    <li>A backup is saved automatically the first time you connect. Export it to a file for safekeeping.</li>
+    <li>Plug in the USB cable, or the 2.4G receiver with the keyboard switched to 2.4G. Bluetooth cannot be used.</li>
+    <li>Close the official Womier app.</li>
+    <li>Press Connect and pick “Gaming Keyboard” (cable) or “2.4G Wireless Receiver”.</li>
   </ol>
-  <p class="note">Everything you change can be undone with Ctrl+Z, and the keyboard keeps it after you unplug.</p>
+  <button id="guide-connect" class="primary">Connect keyboard</button>
+  <p class="note">Your keyboard is backed up before anything changes, and every change can be undone.</p>
 </section>
 
-<section id="backup-bar" class="bar" hidden>
-  <span id="backup-note">No backup yet.</span>
-  <button id="backup-take">Take backup</button>
-  <button id="backup-export">Export backup</button>
-  <label class="file">Import backup <input id="backup-import" type="file" accept="application/json,.json"></label>
-  <button id="backup-restore">Restore backup</button>
-</section>
-
-<nav id="tabs" role="tablist" hidden>
-  <button role="tab" id="tab-lighting" aria-controls="panel" aria-selected="true" data-tab="lighting">Lighting</button>
-  <button role="tab" id="tab-keys" aria-controls="keys-panel" aria-selected="false" data-tab="keys">Keys</button>
-  <button role="tab" id="tab-macros" aria-controls="macros-panel" aria-selected="false" data-tab="macros">Macros</button>
-  <button role="tab" id="tab-settings" aria-controls="settings-panel" aria-selected="false" data-tab="settings">Settings</button>
-  <button role="tab" id="tab-extras" aria-controls="extras-panel" aria-selected="false" data-tab="extras">Extras</button>
-</nav>
-
-<section id="shared-board" class="board-wrap" hidden>
-  <div id="board" class="board" aria-label="Keyboard"></div>
-  <p id="preview-note" class="note"></p>
-</section>
-
-<main id="panel" role="tabpanel" hidden>
-  <section class="card">
-    <h2>Effect</h2>
-    <div id="effects"></div>
-  </section>
-  <section class="card">
-    <h2>Effect settings</h2>
-    <p id="effect-none" class="note">The backlight is off.</p>
-    <label class="row" id="brightness-row">Brightness <input id="brightness" type="range" min="0" max="4"><output></output></label>
-    <label class="row" id="speed-row">Speed <input id="speed" type="range" min="0" max="4"><output></output></label>
-    <div id="colour-rows">
-      <div class="row">Colour <span id="swatches" class="swatches"></span></div>
-      <label class="row" id="colour-row">Change this colour <input id="colour" type="color"></label>
-      <label class="row" id="colour-level-row">Colour brightness <input id="colour-level" type="range" min="1" max="100"><output></output></label>
-    </div>
-    <label class="row" id="keys-level-row">Colour brightness <input id="keys-level" type="range" min="1" max="100"><output></output></label>
-  </section>
-  <section class="card">
-    <h2>Side light</h2>
-    <div id="side-modes" class="choices"></div>
-    <div class="row">Colour <span id="side-swatches" class="swatches"></span></div>
-    <p class="note">Picking a colour switches the side light to Solid. The side light shows changing colours only in Rainbow wave and Colour cycle.</p>
-    <label class="row" id="side-brightness-row">Brightness <input id="side-brightness" type="range" min="0" max="4"><output></output></label>
-    <label class="row" id="side-speed-row">Speed <input id="side-speed" type="range" min="0" max="4"><output></output></label>
-  </section>
-  <section class="card">
-    <h2>Paint keys</h2>
-    <p class="note">Pick a colour, then click or drag over keys. Painting switches to Per-key colours.</p>
-    <label class="row">Paint colour <input id="paint" type="color" value="#00c2ff"></label>
-    <button id="paint-all">Paint every key</button>
-  </section>
-  <section class="card">
-    <h2>Profiles</h2>
-    <p class="note">A profile holds lighting only. Loading one never changes your keys.</p>
-    <div id="profiles"></div>
-    <div class="row">
-      <button id="export">Export file</button>
-      <label class="file">Import file <input id="import" type="file" accept="application/json,.json"></label>
-    </div>
-  </section>
-</main>
-
-<main id="keys-panel" role="tabpanel" hidden>
-  <section class="card keys-head">
-    <div id="layers" class="row"></div>
-    <div class="row"><button type="button" id="layer-factory">Reset this layer to factory default</button> <button type="button" id="keys-factory">Reset all keys to factory default</button> <span id="layer-changed" class="note"></span></div>
-    <p id="layer-note" class="note"></p>
-  </section>
-</main>
-
-<main id="macros-panel" role="tabpanel" hidden>
-  <p id="macro-unavailable" class="warn" hidden>This keyboard's macro memory is not in a form this app understands, so macros are switched off here. Nothing was changed.</p>
-  <div id="macro-layout">
-    <section class="card">
-      <h2>Macros</h2>
-      <div id="macro-slots"></div>
-      <p id="macro-space" class="note"></p>
+<main id="lighting-panel" data-panel="lighting" role="tabpanel" aria-labelledby="tab-lighting" hidden>
+  <div class="view split wide-first" id="view-effect" data-view="Effect">
+    <section class="group">
+    <h3>Effect</h3>
+      <div id="effects" class="tiles"></div>
     </section>
-    <section class="card" id="macro-editor">
-      <h2 id="macro-title">Macro</h2>
-      <div class="row">
-        <button id="macro-record">Record</button>
-        <button id="macro-clear">Clear</button>
-        <select id="macro-preset" aria-label="Add a ready-made macro"><option value="">Ready-made macro...</option></select>
-        <span id="macro-hint" class="note"></span>
-      </div>
-      <p id="macro-preset-note" class="note" hidden></p>
-      <table id="macro-events"><thead><tr><th>#</th><th>Input</th><th>Action</th><th>Wait after (ms)</th><th></th></tr></thead><tbody></tbody></table>
-      <p id="macro-empty" class="note">No events. Press Record, then type or click anywhere on this page. Press Stop when done.</p>
-      <div class="row">
-        <button id="macro-save" class="primary">Save to keyboard</button>
-        <span id="macro-bind-note" class="note">To run a macro from a key, pick it in the Keys tab under Macro.</span>
-      </div>
+    <section class="group">
+    <h3>Adjust</h3>
+      <p id="effect-none" class="note">The key lighting is off.</p>
+      <label class="prop" id="brightness-row"><span>Brightness</span><span class="range"><input id="brightness" type="range" min="0" max="4"><output></output></span></label>
+      <label class="prop" id="speed-row"><span>Speed</span><span class="range"><input id="speed" type="range" min="0" max="4"><output></output></span></label>
+      <div id="colour-rows"><div class="prop"><span>Colour</span><span id="swatches" class="swatches"></span></div><label class="prop" id="colour-row"><span>Change this colour</span><input id="colour" type="color"></label><label class="prop" id="colour-level-row"><span>Colour brightness</span><span class="range"><input id="colour-level" type="range" min="1" max="100"><output></output></span></label></div>
+      <label class="prop" id="keys-level-row"><span>Colour brightness</span><span class="range"><input id="keys-level" type="range" min="1" max="100"><output></output></span></label>
+    </section>
+  </div>
+  <div class="view split" id="view-paint" data-view="Paint keys">
+    <section class="group">
+    <h3>Colour</h3>
+      <p class="note">Pick a colour, then click or drag over the keys above.</p>
+      <div id="paint-swatches" class="swatches"></div>
+      <label class="prop"><span>Your own colour</span><input id="paint" type="color" value="#00c2ff"></label>
+      <div class="buttons"><button id="paint-all">Fill the whole keyboard</button></div>
+    </section>
+    <section class="group">
+    <h3>Themes</h3>
+      <p class="note">Colours every key at once. Undo brings your own colours back.</p>
+      <div id="themes" class="themes"></div>
+    </section>
+  </div>
+  <div class="view split wide-first" id="view-side" data-view="Side light">
+    <section class="group">
+    <h3>Style</h3>
+      <div id="side-modes" class="tiles"></div>
+    </section>
+    <section class="group">
+    <h3>Adjust</h3>
+      <div class="prop"><span>Colour</span><span id="side-swatches" class="swatches"></span></div>
+      <label class="prop" id="side-brightness-row"><span>Brightness</span><span class="range"><input id="side-brightness" type="range" min="0" max="4"><output></output></span></label>
+      <label class="prop" id="side-speed-row"><span>Speed</span><span class="range"><input id="side-speed" type="range" min="0" max="4"><output></output></span></label>
+      <p class="note">Picking a colour switches the side light to Solid.</p>
+    </section>
+  </div>
+  <div class="view split even" id="view-live" data-view="Live">
+    <section class="group" data-works="cable">
+    <h3>Reacts to your PC</h3>
+      <div class="tiles"><button type="button" id="live-bars">Music bars</button><button type="button" id="live-pulse">Music bass</button><button type="button" id="live-screen">Screen colours</button><button type="button" id="live-fire">Fire</button><button type="button" id="live-rain">Rain</button><button type="button" id="live-waves">Waves</button><button type="button" id="live-mine">My painted keys</button><button type="button" id="live-dark">Dark</button></div>
+      <div class="prop" id="music-colours"><span>Music colour</span><span class="buttons"><button type="button" id="music-rainbow">Rainbow</button><input id="music-colour" type="color" value="#00c2ff" aria-label="One colour"></span></div>
+      <div class="buttons"><button type="button" id="live-toggle" class="primary">Start live lighting</button><label class="check" id="live-auto-row"><input id="live-auto" type="checkbox"> Start by itself when the cable is connected</label></div>
+      <p id="live-note" class="note"></p>
+    </section>
+    <section class="group" data-works="cable" id="live-status">
+    <h3>Show on the keys</h3>
+    <div class="box">
+      <label class="setting"><div><b>Caps Lock</b><p>Its key turns white</p></div><div class="control"><input id="status-caps" type="checkbox"></div></label>
+      <label class="setting"><div><b>Microphone muted</b><p>M turns red</p></div><div class="control"><input id="status-mic" type="checkbox"></div></label>
+      <label class="setting"><div><b>Volume</b><p>Keys 1 to 0</p></div><div class="control"><input id="status-volume" type="checkbox"></div></label>
+      <label class="setting"><div><b>Processor load</b><p>Keys Q to P</p></div><div class="control"><input id="status-cpu" type="checkbox"></div></label>
+      <label class="setting"><div><b>Graphics card temperature</b><p>Keys A to L</p></div><div class="control"><input id="status-gpu" type="checkbox"></div></label>
+    </div>
+    </section>
+  </div>
+  <div class="view split even" id="view-profiles" data-view="Profiles">
+    <section class="group">
+    <h3>Your profiles</h3>
+      <p class="note">A profile holds lighting only, so loading one never changes your keys.</p>
+      <div id="profiles" class="list"></div>
+      <p id="profiles-none" class="empty">No profiles yet. Set up your lighting, then press Save profile at the top.</p>
+      <div class="buttons"><button id="export">Export all</button><label class="file">Import<input id="import" type="file" accept="application/json,.json"></label></div>
+    </section>
+    <section class="group">
+    <h3>Share</h3>
+      <div id="share"></div>
     </section>
   </div>
 </main>
-
-<main id="settings-panel" role="tabpanel" hidden>
-  <section class="card">
-    <h2>Sleep</h2>
-    <label class="row">Sleep after <select id="sleep"></select></label>
-    <p class="note">Only matters in wireless mode: the keyboard sleeps after this long without typing.</p>
-  </section>
-  <section class="card">
-    <h2>Debounce</h2>
-    <label class="row">Stage <input id="debounce" type="range" min="1" max="8"><output></output></label>
-    <p class="note">Higher stages ignore more key chatter but react a little later. Raise it only if a key types twice.</p>
-  </section>
-  <section class="card">
-    <h2>Tap time</h2>
-    <label class="row">Time <input id="tap" type="range" min="0" max="127"><output></output></label>
-    <p class="note">A press shorter than this does the Tap layer's action. 0 turns the Tap layer off.</p>
-  </section>
-  <section class="card">
-    <h2>Keyboard</h2>
-    <p class="note">Reads everything again, for example after using Fn shortcuts on the keyboard.</p>
-    <button id="refresh">Read keyboard again</button>
-  </section>
-</main>
-
-<main id="extras-panel" role="tabpanel" hidden>
-  <section class="card">
-    <h2>Battery level</h2>
-    <label class="check"><input id="battery-on" type="checkbox"> Show the battery level</label>
-    <p id="battery-note" class="note"></p>
-  </section>
-  <section class="card">
-    <h2>Knob</h2>
-    <div class="choices"><button type="button" id="knob-volume">Volume</button> <button type="button" id="knob-lighting">Lighting</button></div>
-    <p class="note">Volume is the default. With Lighting, turning changes the key brightness and pressing goes to the next effect.</p>
-  </section>
-  <section class="card">
-    <h2>Knob gestures</h2>
-    <label class="check"><input id="gesture-seek" type="checkbox"> Shift + turn: skip back or forward 5 seconds in the song or video</label>
-    <label class="check"><input id="gesture-brightness" type="checkbox"> Ctrl + turn: screen brightness</label>
-    <label class="check"><input id="gesture-taps" type="checkbox"> Press twice: next track. Three times: previous track. Once still mutes.</label>
-    <p id="gesture-note" class="note"></p>
-  </section>
-  <section class="card">
-    <h2>Music lighting</h2>
-    <div class="choices"><button type="button" id="music-bars">Bars</button> <button type="button" id="music-pulse">Bass pulse</button></div>
-    <div class="row"><button type="button" id="music-rainbow">Rainbow</button> <label>or one colour <input id="music-colour" type="color" value="#00c2ff"></label></div>
-    <button type="button" id="music-toggle" class="primary">Start music lighting</button>
-    <p id="music-note" class="note"></p>
-  </section>
-  <section class="card">
-    <h2>Factory lighting</h2>
-    <p class="note">Puts the effect, its colours and the side light back to how the keyboard shipped.</p>
-    <button type="button" id="lighting-factory">Reset lighting to factory default</button>
-  </section>
-</main>
-
-<dialog id="name-dialog">
-  <form method="dialog" id="name-form">
-    <label class="row">Name for this lighting profile <input id="name-input" maxlength="40" required></label>
-    <div class="row"><button value="ok" class="primary">Save</button><button value="cancel" formnovalidate>Cancel</button></div>
-  </form>
-</dialog>
-
-<dialog id="picker">
-  <form method="dialog" id="picker-form">
-    <h2 id="picker-title">Choose a key</h2>
-    <input id="picker-search" type="search" placeholder="Search, e.g. play, F5, mouse" autocomplete="off">
-    <div id="picker-list"></div>
-    <fieldset id="combo">
-      <legend>Key combination</legend>
-      <div class="row" id="combo-mods"></div>
-      <div class="row">
+<main id="keys-panel" data-panel="keys" role="tabpanel" aria-labelledby="tab-keys" hidden>
+  <div class="bar">
+    <div id="layers" class="segments"></div>
+    <p id="layer-note" class="note"></p>
+    <div class="buttons end"><button type="button" id="layer-factory">Reset layer</button><button type="button" id="keys-factory">Reset all keys</button></div>
+  </div>
+  <div id="picker" class="body split list-first">
+    <section class="group">
+      <h3 id="picker-title">No key selected</h3>
+      <p id="picker-now" class="note"></p>
+      <div class="buttons"><button type="button" id="picker-factory">Reset this key</button></div>
+      <div id="combo" data-needs-key>
+        <h4>Key combination</h4>
+        <div class="chips" id="combo-mods"></div>
         <select id="combo-key" aria-label="Key"></select>
         <select id="combo-second" aria-label="Second key"></select>
         <button type="button" id="combo-set">Use combination</button>
       </div>
-    </fieldset>
-    <div class="row">
-      <button type="button" id="picker-factory">Reset key to default</button>
-      <button value="cancel">Cancel</button>
+    </section>
+    <section class="group" data-needs-key>
+      <div class="picker-top"><div id="picker-groups" class="segments"></div><input id="picker-search" type="search" placeholder="Search" aria-label="Search what a key can do" autocomplete="off"></div>
+      <div id="picker-list" class="keygrid"></div>
+      <p id="picker-none" class="empty" hidden>Nothing found.</p>
+    </section>
+  </div>
+</main>
+<main id="macros-panel" data-panel="macros" role="tabpanel" aria-labelledby="tab-macros" hidden>
+  <p id="macro-unavailable" class="notice" hidden>This keyboard's macro memory is not in a form this app understands, so macros are switched off here. Nothing was changed.</p>
+  <div id="macro-layout" class="body split list-first">
+    <section class="group">
+      <h3>Macros</h3>
+      <div id="macro-slots" class="list"></div>
+      <p id="macro-space" class="note"></p>
+    </section>
+    <section class="group" id="macro-editor">
+      <h3 id="macro-title">Macro</h3>
+      <div class="buttons">
+        <button id="macro-record">Record</button>
+        <select id="macro-preset" aria-label="Add a ready-made macro"><option value="">Ready-made…</option></select>
+        <button id="macro-clear">Clear</button>
+        <span id="macro-hint" class="note"></span>
+        <button id="macro-save" class="primary end">Save to keyboard</button>
+      </div>
+      <p id="macro-preset-note" class="note" hidden></p>
+      <p id="macro-empty" class="empty">This macro is empty. Press Record and type, or add text below.</p>
+      <table id="macro-events"><thead><tr><th>#</th><th>Input</th><th>Action</th><th>Wait after (ms)</th><th><span class="hidden-text">Move or delete</span></th></tr></thead><tbody></tbody></table>
+      <div id="macro-text"></div>
+      <p id="macro-bind-note" class="note">To run a macro from a key, open Keys, click the key and choose it under Macros.</p>
+    </section>
+  </div>
+</main>
+<main id="knob-panel" data-panel="knob" role="tabpanel" aria-labelledby="tab-knob" class="page" hidden>
+    <section class="group">
+    <h3>Knob</h3>
+    <div class="box">
+      <div class="setting"><div><b>Turning the knob</b><p>Lighting: turning changes the brightness, pressing goes to the next effect.</p></div><div class="control"><div class="segments"><button type="button" id="knob-volume">Volume</button><button type="button" id="knob-lighting">Lighting</button></div></div></div>
     </div>
+    </section>
+    <section class="group" data-works="any">
+    <h3>Gestures</h3>
+    <div class="box">
+      <div id="gestures"></div>
+      <p id="gesture-note" class="note"></p>
+    </div>
+    </section>
+</main>
+<main id="settings-panel" data-panel="settings" role="tabpanel" aria-labelledby="tab-settings" class="page" hidden>
+    <section class="group">
+    <h3>Typing</h3>
+    <div class="box">
+      <div class="setting"><div><b>Debounce</b><p>Higher ignores more key chatter but reacts a little later. Raise it only if a key types twice.</p></div><div class="control"><span class="range"><input id="debounce" type="range" min="1" max="8"><output></output></span></div></div>
+      <div class="setting"><div><b>Tap time</b><p>A press shorter than this does what the Tap layer says. Off switches that layer off.</p></div><div class="control"><span class="range"><input id="tap" type="range" min="0" max="127"><output></output></span></div></div>
+    </div>
+    </section>
+    <section class="group">
+    <h3>Power</h3>
+    <div class="box">
+      <div class="setting"><div><b>Sleep after</b><p>Only matters without the cable.</p></div><div class="control"><select id="sleep" aria-label="Sleep after"></select></div></div>
+    </div>
+    </section>
+    <section class="group" data-works="wireless">
+    <h3>Battery</h3>
+    <div class="box">
+      <label class="setting"><div><b>Show the battery level</b><p><span id="battery-note"></span></p></div><div class="control"><input id="battery-on" type="checkbox"></div></label>
+      <div class="setting"><div><b>Tell me when it is low</b><p>Only in the Windows app.</p></div><div class="control"><select id="battery-alert" aria-label="Battery alert"><option value="0">Never</option><option value="10">At 10%</option><option value="20">At 20%</option><option value="30">At 30%</option></select></div></div>
+    </div>
+    </section>
+    <section class="group">
+    <h3>Backup</h3>
+    <div class="box">
+      <div class="setting"><div><b>Backup of this keyboard</b><p><span id="backup-note">No backup yet.</span></p></div><div class="control"><button id="backup-take">Back up now</button><button id="backup-restore">Restore</button></div></div>
+      <div class="setting"><div><b>Backup file</b><p>Keep a copy outside this app, or bring one back.</p></div><div class="control"><button id="backup-export">Export</button><label class="file">Import<input id="backup-import" type="file" accept="application/json,.json"></label></div></div>
+      <div class="setting"><div><b>Undo everything</b><p>Puts back what the keyboard held when you connected it just now.</p></div><div class="control"><button id="restore" disabled>Restore original</button></div></div>
+    </div>
+    </section>
+    <section class="group">
+    <h3>Keyboard</h3>
+    <div class="box">
+      <div class="setting"><div><b>Read the keyboard again</b><p>For example after using Fn shortcuts on the keyboard.</p></div><div class="control"><button id="refresh">Read again</button></div></div>
+      <div class="setting"><div><b>Factory lighting</b><p>Puts the effect, its colours and the side light back to how the keyboard shipped.</p></div><div class="control"><button type="button" id="lighting-factory">Reset lighting</button></div></div>
+    </div>
+    </section>
+</main>
+</div>
+
+<dialog id="name-dialog">
+  <form method="dialog" id="name-form">
+    <h3>Save lighting profile</h3>
+    <label class="field">Name <input id="name-input" maxlength="40" required autocomplete="off"></label>
+    <div class="buttons"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Save</button></div>
   </form>
 </dialog>
 

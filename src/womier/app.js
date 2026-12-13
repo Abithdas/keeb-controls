@@ -2,6 +2,7 @@
 import { BLOCKS, decodeConfig, encodeConfig, decodeLayer, encodeLayer, hasPaletteMarker } from './protocol.js';
 import { MACRO_BYTES, decodeMacros, encodeMacros } from './macros.js';
 import { FN_SLOT } from './keyboard.js';
+import { createEdits } from '../edits.js';
 
 const PAGE = BLOCKS.macro.size;
 const ENTRY_TYPES = [0, 1, 2, 3, 5, 7, 8, 13];
@@ -81,35 +82,27 @@ export function createWomierController({ womier, history }) {
 
   // Fn shortcuts change the settings without telling the page, so look before writing over them.
   async function catchUp() {
+    if (unsure) return;
     const config = [...await womier.read('config')];
     if (!same(config, history.current.config)) history.commit({ ...history.current, config });
   }
 
-  const step = (peek, move) => () => enqueue(async () => {
-    const target = history[peek]();
-    if (!target) return;
-    await write(target);
-    history[move]();
-  });
+  const edits = createEdits({ history, enqueue, prepare: catchUp, save: write });
 
   return {
+    get shown() { return edits.shown; },
+    get saving() { return edits.saving; },
     // `edit` changes a copy of the state that is current at write time, or returns a new one.
-    apply: edit => enqueue(async () => {
-      if (!unsure) await catchUp();
-      const before = history.current;
-      const draft = history.current;
+    apply: edit => edits.add(h => {
+      const before = h.current;
+      const draft = h.current;
       const next = edit(draft) ?? draft;
       checkChange(next, before);
-      await write(next);
-      if (!same(next, before)) history.commit(next);
+      if (!same(next, before)) h.commit(next);
     }),
-    undo: step('peekUndo', 'undo'),
-    redo: step('peekRedo', 'redo'),
-    restoreOriginal: () => enqueue(async () => {
-      const { original } = history;
-      await write(original);
-      if (!same(original, history.current)) history.commit(original);
-    }),
+    undo: () => edits.add(h => h.undo()),
+    redo: () => edits.add(h => h.redo()),
+    restoreOriginal: () => edits.add(h => { if (!same(h.original, h.current)) h.commit(h.original); }),
     refresh: progress => enqueue(async () => {
       const state = await readState(womier, progress);
       unsure = false;

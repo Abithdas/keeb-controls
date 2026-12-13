@@ -84,6 +84,7 @@ export const SIDE_COLOURS = [['Red', '#ff0000'], ['Green', '#00ff00'], ['Blue', 
 export const SIDE_MODES = [[1, 'Rainbow wave'], [2, 'Colour cycle'], [3, 'Solid'], [4, 'Breathing'], [5, 'Off']]
   .map(([id, name]) => ({ id, name, colour: id === 3 || id === 4, speed: id === 1 || id === 2 || id === 4 }));
 export const SIDE_SOLID = 3;
+export const SIDE_OFF = 5;
 
 const inRange = (value, max, what, min = 0) => {
   if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`${what} must be a whole number from ${min} to ${max}`);

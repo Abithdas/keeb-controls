@@ -58,6 +58,23 @@ test('the Fn key is protected and a failed write is retried in full', async () =
   assert.equal(raw.store['84:0'][0x0a], 2);
 });
 
+test('edits made while the keyboard is busy are saved with one write and undone one by one', async () => {
+  const { raw, controller, history } = await connected();
+  const start = raw.dump();
+  const effect = id => controller.apply(s => app.editConfig(s, c => { c.effect = id; }));
+  const first = effect(1);
+  await new Promise(r => setTimeout(r, 0));
+  const rest = [effect(2), effect(3), effect(4)];
+  assert.equal(decodeConfig(controller.shown.current.config).effect, 4);
+  await Promise.all([first, ...rest]);
+  assert.ok(raw.writes.length <= 2, raw.writes.join());
+  assert.equal(raw.store['84:0'][0x0a], 4);
+  await controller.undo();
+  assert.equal(decodeConfig(history.current.config).effect, 3);
+  await Promise.all([controller.undo(), controller.undo(), controller.undo()]);
+  assert.deepEqual(raw.dump(), start);
+});
+
 test('macros use the official layout: table, name, 4-byte events', () => {
   const macros = decodeMacros(new Uint8Array(MACRO_BYTES));
   macros[1].events = [{ type: 2, code: 225, down: true, delay: 0 }, ...key(4), { type: 1, code: 2, down: false, delay: 1 }, { type: 3, code: 255, down: false, delay: 0 }];

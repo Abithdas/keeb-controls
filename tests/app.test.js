@@ -42,11 +42,43 @@ test('a failed write leaves history unchanged', async () => {
   assert.equal(history.canRedo, false);
 });
 
-test('writes run one at a time in the order asked', async () => {
+test('edits show at once and those made while the keyboard is busy become one write', async () => {
+  const { device, history, c } = setup();
+  const first = c.apply(state(2));
+  await new Promise(r => setTimeout(r, 0)); // the first write is under way
+  const rest = [c.apply(state(3)), c.apply(state(4)), c.undo()];
+  assert.equal(c.shown.current.effect.brightness, 3);
+  assert.equal(c.shown.canRedo, true);
+  assert.equal(c.saving, true);
+  assert.equal(history.current.effect.brightness, 1); // nothing is accepted yet
+  await Promise.all([first, ...rest]);
+  assert.deepEqual(device.sent.map(brightnessSent), [2, 3]);
+  assert.equal(c.saving, false);
+  assert.equal(history.current.effect.brightness, 3);
+  await c.undo();
+  await c.undo();
+  assert.equal(history.current.effect.brightness, 1); // each edit is still its own step
+});
+
+test('an edit and its undo made together leave the keyboard alone', async () => {
   const { device, history, c } = setup();
   await Promise.all([c.apply(state(2)), c.undo()]);
-  assert.deepEqual(device.sent.map(brightnessSent), [2, 1]);
-  assert.equal(history.current.effect.brightness, 1);
+  assert.equal(device.sent.length, 0);
+  assert.equal(history.canRedo, true);
+});
+
+test('one bad edit does not take the others with it, and a failed write shows the truth again', async () => {
+  const { device, c } = setup();
+  const bad = c.apply(() => { throw new RangeError('no'); });
+  const good = c.apply(state(2));
+  await assert.rejects(bad, /no/);
+  await good;
+  assert.equal(c.shown.current.effect.brightness, 2);
+  device.fail = true;
+  const lost = c.apply(state(4));
+  assert.equal(c.shown.current.effect.brightness, 4);
+  await assert.rejects(lost, /write failed/);
+  assert.equal(c.shown.current.effect.brightness, 2);
 });
 
 test('a change function sees the state after earlier writes', async () => {

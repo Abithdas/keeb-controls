@@ -3,6 +3,7 @@
 import { VENDOR, PRODUCT, REPORT_ID, BLOCKS, readRequest, writeRequest, parseReply, liveFrame, liveStop } from './protocol.js';
 import { RECEIVER_VENDOR, RECEIVER_PRODUCT, RECEIVER_REPORT, createWirelessLink } from './wireless.js';
 
+const BLOCK_NAMES = { config: 'settings', layer: 'keys', perkey: 'painted keys', palette: 'effect colours', macro: 'macros' };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // By cable, the settings channel is the only one with feature report 6. Report 5, next to it, is the bootloader and is never used.
@@ -65,7 +66,7 @@ export function createWomier(raw, { delay = sleep, waits } = {}) {
     if (link.wireless) await delay(150);
     for (const { name, data, index = 0 } of steps) {
       const now = await link.read(name, index);
-      if (now.some((b, i) => b !== data[i])) throw new Error(`The keyboard saved something different for the ${name} settings`);
+      if (now.some((b, i) => b !== data[i])) throw new Error(`The keyboard saved something different for the ${BLOCK_NAMES[name]}`);
     }
   });
 

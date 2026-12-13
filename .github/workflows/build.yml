@@ -132,4 +132,4 @@ jobs:
             The files are not signed, so Windows and macOS warn the first time. The README says how to open them.
 
             Tried with real keyboards on Windows only. The macOS and Linux versions are built and started automatically, but nobody has tried them with a keyboard yet.
-            Knob gestures, and music lighting inside the app, work only on Windows. Music lighting has not been tried on a real keyboard.
+            Several extras work only on Windows; the README lists them. Live lighting (music, screen, effects) has not been tried on a real keyboard yet.

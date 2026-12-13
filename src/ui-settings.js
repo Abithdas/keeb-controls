@@ -12,21 +12,12 @@ export function createSettingsTab({ $, host }) {
   const choice = $('sleep-choice');
   choice.replaceChildren(
     ...SLEEP_PRESETS.map(p => Object.assign(document.createElement('option'), { value: p.seconds, textContent: p.label })),
-    Object.assign(document.createElement('option'), { value: 'custom', textContent: 'Custom...' }));
+    Object.assign(document.createElement('option'), { value: 'custom', textContent: 'Custom…' }));
 
   function render() {
     const info = host.info();
     const state = host.state();
-    $('info-list').replaceChildren(...(info ? [
-      ['Firmware', String(info.firmware)],
-      ['USB ID', `35AE:${info.pid.toString(16).toUpperCase().padStart(4, '0')}`],
-      ['Profiles', String(info.profileCount)],
-      ['Layers', String(info.layerCount)],
-      ['Battery (raw)', String(info.battery)],
-      ['Charge state (raw)', String(info.charge)],
-    ] : []).flatMap(([name, value]) => [
-      Object.assign(document.createElement('dt'), { textContent: name }),
-      Object.assign(document.createElement('dd'), { textContent: value })]));
+    $('info-list').textContent = info ? `Firmware ${info.firmware}, USB ID 35AE:${info.pid.toString(16).toUpperCase().padStart(4, '0')}, ${info.layerCount} layers` : '';
     const sleep = state?.sleep;
     const known = sleep != null;
     $('sleep-current').textContent = known
@@ -46,13 +37,13 @@ export function createSettingsTab({ $, host }) {
     host.setSleep(seconds);
   };
   $('macros-clear-all').onclick = async () => {
-    if (await ask('Remove every macro from the keyboard? You can undo this.')) host.clearMacros();
+    if (await ask('Remove every macro from the keyboard? You can undo this.', 'Remove macros')) host.clearMacros();
   };
   $('reset-text').oninput = render;
   $('reset-go').onclick = async () => {
     const text = $('reset-text').value;
     if (!confirmReset(text)) return;
-    if (!await ask('Reset the whole keyboard to factory settings now?')) return;
+    if (!await ask('Reset the whole keyboard to factory settings now?', 'Reset keyboard')) return;
     $('reset-text').value = '';
     await host.factoryReset(text);
     render();

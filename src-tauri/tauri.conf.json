@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Keeb Controls",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "com.rogue65.control",
   "build": { "frontendDist": "./web" },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "Keeb Controls", "width": 1280, "height": 860, "minWidth": 360, "minHeight": 600 }],
+    "windows": [{ "title": "Keeb Controls", "visible": false, "width": 1280, "height": 860, "minWidth": 360, "minHeight": 600 }],
     "security": { "csp": null }
   },
   "bundle": {
