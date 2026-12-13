@@ -64,7 +64,12 @@ export const EFFECTS = [
 export const PER_KEY_EFFECT = 21;
 export const MULTICOLOUR = 7;
 export const COLOUR_SLOTS = ['Red', 'Green', 'Blue', 'Yellow', 'Pink', 'Cyan', 'White', 'Multicolour'];
-export const SIDE_MODES = [[1, 'Rainbow wave'], [2, 'Rainbow flicker'], [3, 'Solid'], [4, 'Breathing'], [5, 'Off']].map(([id, name]) => ({ id, name }));
+// The side light uses seven colours fixed in the firmware, not the colour table. Number 7 is black there, not multicolour.
+export const SIDE_COLOURS = [['Red', '#ff0000'], ['Green', '#00ff00'], ['Blue', '#0000ff'], ['Yellow', '#ffff00'], ['Pink', '#ff00ff'], ['Cyan', '#00ffff'], ['White', '#ffffff']]
+  .map(([name, hex], id) => ({ id, name, hex }));
+export const SIDE_MODES = [[1, 'Rainbow wave'], [2, 'Rainbow flicker'], [3, 'Solid'], [4, 'Breathing'], [5, 'Off']]
+  .map(([id, name]) => ({ id, name, colour: id === 3 || id === 4, speed: id === 1 || id === 2 || id === 4 }));
+export const SIDE_SOLID = 3;
 
 const inRange = (value, max, what, min = 0) => {
   if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`${what} must be a whole number from ${min} to ${max}`);
@@ -105,7 +110,7 @@ export function encodeConfig(raw, next) {
     }
   }
   set(0x12, next.side.mode, now.side.mode, 5, 'Side light mode', 1);
-  set(0x13, next.side.colour, now.side.colour, 7, 'Side light colour');
+  set(0x13, next.side.colour, now.side.colour, 6, 'Side light colour');
   set(0x14, next.side.brightness, now.side.brightness, 4, 'Side light brightness');
   set(0x15, next.side.speed, now.side.speed, 4, 'Side light speed');
   if (next.debounce !== now.debounce) out[0x03] = inRange(next.debounce, 8, 'Debounce', 1) - 1;

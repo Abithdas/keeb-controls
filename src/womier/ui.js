@@ -1,6 +1,6 @@
 import { openWomier, createWomier, isReceiver } from './device.js';
 import { readState, createWomierController, createBackup, parseBackup, withBackup, editConfig, loadProfiles, saveProfile, deleteProfile, importProfiles, withProfile } from './app.js';
-import { EFFECTS, PER_KEY_EFFECT, MULTICOLOUR, COLOUR_SLOTS, SIDE_MODES, LAYER_NAMES, decodeConfig, keyColour, setKeyColour, paletteColour, setPaletteColour } from './protocol.js';
+import { EFFECTS, PER_KEY_EFFECT, MULTICOLOUR, COLOUR_SLOTS, SIDE_MODES, SIDE_COLOURS, SIDE_SOLID, LAYER_NAMES, decodeConfig, keyColour, setKeyColour, paletteColour, setPaletteColour } from './protocol.js';
 import { KEYS, FN_SLOT, FACTORY_LAYERS } from './keyboard.js';
 import { catalog, describe, isSpecial, PLAIN_KEYS } from './keys.js';
 import { MACRO_BYTES, macroUsedBytes } from './macros.js';
@@ -135,11 +135,22 @@ function renderLighting(state, config) {
     }
   }
   const { side } = config;
-  $('side-mode').value = side.mode;
-  $('side-colour').value = side.colour;
-  $('side-colour-row').hidden = ![3, 4].includes(side.mode);
+  const mode = SIDE_MODES.find(m => m.id === side.mode);
+  $('side-modes').replaceChildren(...SIDE_MODES.map(m => button(m.name, () => editSettings(c => { c.side.mode = m.id; }), m === mode)));
+  // The colours stay visible in every mode, so nobody has to find the right mode first.
+  $('side-swatches').replaceChildren(...SIDE_COLOURS.map(({ id, name, hex }) => {
+    const el = button('', () => editSettings(c => {
+      c.side.colour = id;
+      if (!mode?.colour) c.side.mode = SIDE_SOLID;
+    }), Boolean(mode?.colour) && id === side.colour);
+    el.title = name;
+    el.setAttribute('aria-label', name);
+    el.style.setProperty('--swatch', hex);
+    return el;
+  }));
+  $('side-note').hidden = Boolean(mode?.colour);
   $('side-brightness-row').hidden = side.mode === 5;
-  $('side-speed-row').hidden = ![1, 2, 4].includes(side.mode);
+  $('side-speed-row').hidden = !mode?.speed;
   setSlider('side-brightness', side.brightness);
   setSlider('side-speed', side.speed);
 }
@@ -326,10 +337,6 @@ const changeColour = next => edit(state => {
 });
 $('colour').onchange = () => { const rgb = hexToRgb($('colour').value); changeColour(() => rgb); };
 slider('colour-level', p => changeColour(rgb => scaleKeys([rgb], p)[0]), percent);
-$('side-mode').append(...SIDE_MODES.map(m => new Option(m.name, m.id)));
-$('side-colour').append(...COLOUR_SLOTS.map((name, i) => new Option(name, i)));
-$('side-mode').onchange = () => { const v = Number($('side-mode').value); editSettings(c => { c.side.mode = v; }); };
-$('side-colour').onchange = () => { const v = Number($('side-colour').value); editSettings(c => { c.side.colour = v; }); };
 $('sleep').onchange = () => { const v = Number($('sleep').value); editSettings(c => { c.sleepHalfMinutes = v; }); };
 $('refresh').onclick = () => run(async () => { await controller.refresh(); $('status').textContent = 'Read from the keyboard again.'; });
 for (const el of $('tabs').children) el.onclick = () => { tab = el.dataset.tab; render(); };

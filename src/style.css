@@ -15,7 +15,7 @@ button:hover:not(:disabled), .file:hover { border-color: var(--accent); }
 button:disabled { opacity: .4; cursor: default; }
 button.primary, button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #001018; font-weight: 600; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.actions, #effects, #directions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.actions, #effects, #directions, .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
 #banner { background: #3a1519; border: 1px solid #a33a44; border-radius: 8px; padding: .7rem 1rem; }
 #status, .note { color: var(--muted); }
 main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: 1rem; }
@@ -122,3 +122,4 @@ body.busy { cursor: progress; }
 body.busy::before { content: ''; position: fixed; inset: 0 0 auto; height: 3px; z-index: 10; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat; animation: busy 1.2s linear infinite; }
 @keyframes busy { from { background-position: -70% 0; } to { background-position: 170% 0; } }
 @media (prefers-reduced-motion: reduce) { body.busy::before { animation: none; background: var(--accent); } }
+.choices { margin-bottom: .6rem; }

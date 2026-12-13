@@ -77,17 +77,18 @@
     <label class="row" id="keys-level-row">Colour brightness <input id="keys-level" type="range" min="1" max="100"><output></output></label>
   </section>
   <section class="card">
+    <h2>Side light</h2>
+    <div id="side-modes" class="choices"></div>
+    <div class="row">Colour <span id="side-swatches" class="swatches"></span></div>
+    <p id="side-note" class="note">Picking a colour switches the side light to Solid.</p>
+    <label class="row" id="side-brightness-row">Brightness <input id="side-brightness" type="range" min="0" max="4"><output></output></label>
+    <label class="row" id="side-speed-row">Speed <input id="side-speed" type="range" min="0" max="4"><output></output></label>
+  </section>
+  <section class="card">
     <h2>Paint keys</h2>
     <p class="note">Pick a colour, then click or drag over keys. Painting switches to Per-key colours.</p>
     <label class="row">Paint colour <input id="paint" type="color" value="#00c2ff"></label>
     <button id="paint-all">Paint every key</button>
-  </section>
-  <section class="card">
-    <h2>Side light</h2>
-    <label class="row">Mode <select id="side-mode"></select></label>
-    <label class="row" id="side-colour-row">Colour <select id="side-colour"></select></label>
-    <label class="row" id="side-brightness-row">Brightness <input id="side-brightness" type="range" min="0" max="4"><output></output></label>
-    <label class="row" id="side-speed-row">Speed <input id="side-speed" type="range" min="0" max="4"><output></output></label>
   </section>
   <section class="card">
     <h2>Profiles</h2>

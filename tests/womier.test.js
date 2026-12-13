@@ -89,3 +89,11 @@ test('a write the keyboard did not keep is reported', async () => {
   config[0x0a] = 1;
   await assert.rejects(womier.write('config', config), /saved something different/);
 });
+
+test('the side light takes its seven fixed colours and refuses number 7, which is black', () => {
+  const c = p.decodeConfig(bytes('config'));
+  Object.assign(c.side, { mode: 3, colour: 5 });
+  assert.deepEqual([...p.encodeConfig(bytes('config'), c).slice(0x12, 0x14)], [3, 5]);
+  c.side.colour = 7;
+  assert.throws(() => p.encodeConfig(bytes('config'), c), RangeError);
+});
