@@ -49,7 +49,13 @@ export function liveFrame(colours) {
 export const liveStop = () => liveRequest(2, [0, 0, 0]);
 
 const hasEndMarker = config => config[0x7e] === 0x5a && config[0x7f] === 0xa5;
-export const hasPaletteMarker = palette => palette[0x1fa] === 0x5a && palette[0x1fb] === 0xa5;
+const hasPaletteMarker = palette => palette[0x1fa] === 0x5a && palette[0x1fb] === 0xa5;
+// Over 2.4G the end marker cannot be saved, and the keyboard then holds zeros there. Colours saved so are still good.
+export function withPaletteMarker(palette) {
+  const out = [...palette];
+  [out[0x1fa], out[0x1fb]] = [0x5a, 0xa5];
+  return out;
+}
 
 export function writeRequest(name, data, index = 0) {
   const b = block(name, index);

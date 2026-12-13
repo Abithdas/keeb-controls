@@ -133,4 +133,9 @@ jobs:
             The files are not signed, so Windows and macOS warn the first time. The README says how to open them.
 
             Tried with real keyboards on Windows only. The macOS and Linux versions are built and started automatically, but nobody has tried them with a keyboard yet.
-            Several extras work only on Windows; the README lists them. Live lighting (music, screen, effects) has not been tried on a real keyboard yet.
+            Several extras work only on Windows; the README lists them. On a real Womier L65, every lighting setting was saved and read back, and live lighting (music, screen, effects) ran over the cable. How each effect looks on the keys has not been checked one by one yet.
+
+            New in 1.1.1:
+            - Changes over 2.4G are saved about four times faster.
+            - Fixed: after saving an effect's own colour over 2.4G, lighting could no longer be changed by cable ("The lighting data is damaged").
+            - "My colours" in live lighting runs at full speed.

@@ -62,12 +62,20 @@ export function createWomier(raw, { delay = sleep, waits } = {}) {
   // All steps are written before any is checked, because a settings write is what applies the others.
   const writeBlocks = steps => enqueue(async () => {
     for (const s of steps) writeRequest(s.name, s.data, s.index ?? 0); // a bad block stops everything before the first write
-    for (const { name, data, index = 0 } of steps) await link.write(name, data, index);
-    if (link.wireless) await delay(150);
-    for (const { name, data, index = 0 } of steps) {
-      const now = await link.read(name, index);
-      if (now.some((b, i) => b !== data[i])) throw new Error(`The keyboard saved something different for the ${BLOCK_NAMES[name]}`);
+    const attempt = async () => {
+      for (const { name, data, index = 0 } of steps) await link.write(name, data, index);
+      for (const { name, data, index = 0 } of steps) {
+        const now = await link.read(name, index);
+        if (now.some((b, i) => b !== data[i])) return name;
+      }
+      return null;
+    };
+    let wrong = await attempt();
+    if (wrong && link.wireless) { // only changed packets were sent; now send everything
+      link.forget();
+      wrong = await attempt();
     }
+    if (wrong) throw new Error(`The keyboard saved something different for the ${BLOCK_NAMES[wrong]}`);
   });
 
   return {

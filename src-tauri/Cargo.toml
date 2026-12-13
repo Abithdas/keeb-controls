@@ -1,6 +1,6 @@
 [package]
 name = "keeb-controls"
-version = "1.1.0"
+version = "1.1.1"
 description = "Control panel for the Lethal Black Rogue 65 and Womier L65 keyboards"
 edition = "2021"
 

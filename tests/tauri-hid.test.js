@@ -19,10 +19,10 @@ function bridge({ rogue = false, womier = true, receiver = false } = {}) {
     womier_send: ({ data }) => fake.sendFeatureReport(6, Uint8Array.from(data)),
     womier_receive: async () => [...new Uint8Array((await fake.receiveFeatureReport()).buffer)],
   };
-  const window = { __TAURI__: { core: { invoke: async (name, args) => commands[name](args) }, event: { listen: (name, f) => { listeners[name] = f; } } } };
+  const window = Object.assign(new EventTarget(), { __TAURI__: { core: { invoke: async (name, args) => commands[name](args) }, event: { listen: async (name, f) => { listeners[name] = f; return () => { delete listeners[name]; }; } } } });
   const navigator = {};
   new Function('window', 'navigator', 'setInterval', readFileSync(new URL('../src/tauri-hid.js', import.meta.url), 'utf8'))(window, navigator, () => {});
-  return { hid: navigator.hid, fake };
+  return { hid: navigator.hid, fake, window, listeners };
 }
 
 test('the desktop bridge reads and writes the Womier', async () => {
@@ -49,4 +49,12 @@ test('the desktop bridge offers only the keyboard a page asked for', async () =>
   const { hid } = bridge({ rogue: true });
   assert.equal((await hid.getDevices()).length, 2);
   assert.deepEqual((await hid.requestDevice({ filters: [{ vendorId: 0x35ae }] })).map(d => d.productId), [0x02a4]);
+});
+
+test('a page that closes takes its listeners away, so they are not called for every packet', async () => {
+  const { window, listeners } = bridge();
+  assert.equal(Object.keys(listeners).length, 4);
+  window.dispatchEvent(new Event('pagehide'));
+  await new Promise(resolve => setTimeout(resolve));
+  assert.deepEqual(Object.keys(listeners), []);
 });

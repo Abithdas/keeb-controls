@@ -1,5 +1,5 @@
 // State, undo, backups and lighting profiles for the Womier L65.
-import { BLOCKS, decodeConfig, encodeConfig, decodeLayer, encodeLayer, hasPaletteMarker } from './protocol.js';
+import { BLOCKS, decodeConfig, encodeConfig, decodeLayer, encodeLayer, withPaletteMarker } from './protocol.js';
 import { MACRO_BYTES, decodeMacros, encodeMacros } from './macros.js';
 import { FN_SLOT } from './keyboard.js';
 import { createEdits } from '../edits.js';
@@ -28,7 +28,9 @@ export async function readState(womier, progress) {
 export function changedBlocks(next, before) {
   const steps = [];
   next.layers.forEach((layer, index) => { if (!same(layer, before?.layers[index])) steps.push({ name: 'layer', index, data: encodeLayer(layer) }); });
-  for (const name of ['perkey', 'palette']) if (!same(next[name], before?.[name])) steps.push({ name, data: Uint8Array.from(next[name]) });
+  if (!same(next.perkey, before?.perkey)) steps.push({ name: 'perkey', data: Uint8Array.from(next.perkey) });
+  const palette = withPaletteMarker(next.palette);
+  if (!same(palette, before?.palette)) steps.push({ name: 'palette', data: Uint8Array.from(palette) });
   if (next.macros && !same(next.macros, before?.macros)) {
     const bytes = encodeMacros(next.macros);
     const old = before?.macros ? encodeMacros(before.macros) : null;
@@ -43,7 +45,7 @@ export function changedBlocks(next, before) {
 
 export function validateState(state) {
   const bytes = (list, size) => Array.isArray(list) && list.length === size && list.every(b => Number.isInteger(b) && b >= 0 && b <= 255);
-  if (!bytes(state?.config, BLOCKS.config.size) || !bytes(state.perkey, BLOCKS.perkey.size) || !bytes(state.palette, BLOCKS.palette.size) || !hasPaletteMarker(state.palette)) throw new RangeError('The lighting data is damaged');
+  if (!bytes(state?.config, BLOCKS.config.size) || !bytes(state.perkey, BLOCKS.perkey.size) || !bytes(state.palette, BLOCKS.palette.size)) throw new RangeError('The lighting data is damaged');
   decodeConfig(state.config);
   if (!Array.isArray(state.layers) || state.layers.length !== BLOCKS.layer.indexes) throw new RangeError('The key layers are damaged');
   for (const layer of state.layers) {
@@ -63,8 +65,10 @@ function checkChange(next, before) {
   });
 }
 
-export function createWomierController({ womier, history }) {
+// `fresh`: for this many ms after a save, the settings that save read back still count as what the keyboard holds.
+export function createWomierController({ womier, history, fresh = 500 }) {
   let queue = Promise.resolve();
+  let checkedAt = -Infinity;
   let unsure = false; // a write failed, so the keyboard may differ from history
   const enqueue = job => {
     const result = queue.then(job);
@@ -78,11 +82,12 @@ export function createWomierController({ womier, history }) {
     unsure = true;
     await womier.writeBlocks(steps);
     unsure = false;
+    checkedAt = Date.now();
   }
 
   // Fn shortcuts change the settings without telling the page, so look before writing over them.
   async function catchUp() {
-    if (unsure) return;
+    if (unsure || Date.now() - checkedAt < fresh) return;
     const config = [...await womier.read('config')];
     if (!same(config, history.current.config)) history.commit({ ...history.current, config });
   }
@@ -98,7 +103,9 @@ export function createWomierController({ womier, history }) {
       const draft = h.current;
       const next = edit(draft) ?? draft;
       checkChange(next, before);
-      if (!same(next, before)) h.commit(next);
+      if (same(next, before)) return;
+      next.palette = withPaletteMarker(next.palette);
+      h.commit(next);
     }),
     undo: () => edits.add(h => h.undo()),
     redo: () => edits.add(h => h.redo()),

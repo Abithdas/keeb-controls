@@ -35,14 +35,16 @@ export function createFakeWomier() {
   };
 }
 
-// The same keyboard behind its 2.4G receiver. `drop(count)` says whether the count-th packet in either direction is lost.
+// The same keyboard behind its 2.4G receiver. Like the real one it collects writes in one buffer, shared by all blocks,
+// and stores the block when its last packet arrives, whatever the buffer holds then. The end of the colour table, which
+// no packet carries, so becomes zeros.
+// `drop(count)` says whether the count-th packet in either direction is lost.
 export function createFakeReceiver({ drop = () => false, keyboard = createFakeWomier() } = {}) {
   const names = { 1: '83', 2: '86', 3: '85', 4: '84', 9: '8a' };
   const sum = bytes => (0x13 + bytes.slice(0, 18).reduce((a, b) => a + b, 0)) & 255;
-  const partial = {};
   let count = 0;
   const raw = Object.assign(new EventTarget(), {
-    vendorId: 0x3554, productId: 0xfa09, opened: true, keyboard, asleep: false,
+    vendorId: 0x3554, productId: 0xfa09, opened: true, keyboard, asleep: false, packets: 0, buffer: new Uint8Array(512),
     collections: [{ usagePage: 0xff02, usage: 2, outputReports: [{ reportId: 0x13 }], inputReports: [{ reportId: 0x13 }] }],
     async open() { this.opened = true; },
     async close() { this.opened = false; },
@@ -74,13 +76,13 @@ export function createFakeReceiver({ drop = () => false, keyboard = createFakeWo
         return;
       }
       const data = out.slice(4, 4 + (head & 15));
-      (partial[at] ??= new Map()).set(number, data);
-      if (partial[at].size === packets) { // stored only once every packet is there
+      raw.packets++;
+      raw.buffer.set(data, number * 14);
+      if (number === packets - 1) {
         const next = Uint8Array.from(store);
-        for (const [n, d] of partial[at]) next.set(d, n * 14);
-        keyboard.store[at] = next;
+        next.set(raw.buffer.slice(0, store.length));
+        if (!keyboard.lose) keyboard.store[at] = next;
         keyboard.writes.push(`${cmd.toString(16)}:${head >> 4}`);
-        delete partial[at];
       }
       reply(number, data.length, data);
     },
