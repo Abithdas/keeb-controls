@@ -31,6 +31,11 @@ parts = [
     # Aucun GPIO n'est configure ni pilote. Voir src/keyboards/aula-f75-probe/kbdef.h.
     ['aula-f75-probe', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'led_rows': '6', 'led_cols': '15', 'led_cx2': '14', 'led_cy2': '5' }],
 
+    # Womier L65: same platform as the AULA F75, 16 columns. See docs/keyboards/womier-l65.md.
+    ['womier-l65', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'rescue_key': true, 'led_rows': '6', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '5' }],
+    # Bring-up probe for the L65: USB and the ways back to the bootloader, nothing else.
+    ['womier-l65-probe', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'rescue_key': true, 'led_rows': '6', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '5' }],
+
     # Newmen GM610 -- sonde de mise en route : aucun GPIO piloté, bootloader d'usine conservé.
     # Géométrie 5x14 (la « ligne 0 » du firmware d'usine est la couche Fn, pas une ligne câblée).
     ['gm610-probe', 'sh68f90', ['default'], { 'vendor_id': '0x12c9', 'product_id': '0x6001', 'led_rows': '5', 'led_cols': '14', 'led_cx2': '13', 'led_cy2': '4' }],
@@ -177,7 +182,9 @@ possible_src_keyboard = [
     'aula_status.c',
     'aula_layout.c',
     'gm610_layout.c',
-    'gm610_macro.c'
+    'gm610_macro.c',
+    'l65_encoder.c',
+    'l65_power.c',
 ]
 
 possible_src_layout = [
@@ -362,6 +369,12 @@ foreach part : parts
             cc_args += '-DMACRO_STORE_ENABLE=1'
         endif
 
+        # Esc held at start-up enters the bootloader. The pins are the L65's, which both L65 boards share.
+        if options.get('rescue_key', false)
+            src_main += 'src/keyboards/womier-l65/rescue.c'
+            cc_args += '-DRESCUE_KEY_ENABLED=1'
+        endif
+
         # Priorite d'interruption USB. Par defaut SMK laisse toutes les interruptions au
         # niveau 0 : l'ISR USB ne peut donc pas preempter l'ISR systick (rendu LED).
         # 'high' monte l'USB au niveau 3, comme le firmware d'usine du GM610.
@@ -498,6 +511,6 @@ if sim.found() and py.found()
         env : {'SMK_UCSIM': sim.full_path()},
         # full suite is ~30s locally and most tests boot through real init;
         # bump well above the meson 30s default so slower CI runners pass.
-        timeout : 300,
+        timeout : 900,
     )
 endif

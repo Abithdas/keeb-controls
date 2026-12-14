@@ -424,3 +424,125 @@ class KeyMatrix:
             if r in low_rows:
                 p5 &= ~(1 << ROW_PIN[r][1])
         sess.set_pin(P5, p5)
+
+
+# --- Womier L65 ---------------------------------------------------------------
+P0, P4, P6 = 0x80, 0xb0, 0xc0
+PORT_DIR = {P0: 0xe1, P1: 0xe2, P2: 0xe3, P3: 0xe4, P4: 0xe5, P5: 0xe6, P6: 0xe7, P7: 0xd1}
+PORT_PULLUP = {P0: 0xe9, P1: 0xea, P2: 0xeb, P3: 0xec, P4: 0xed, P5: 0xee, P6: 0xef, P7: 0xd9}
+
+L65_COL_PIN = ([(P6, bit) for bit in range(8)]
+               + [(P5, 0), (P5, 1), (P5, 2), (P5, 7), (P4, 0), (P4, 2), (P4, 3), (P4, 5)])
+L65_ROW_PIN = [(P7, 0), (P7, 1), (P7, 2), (P7, 3), (P5, 3), (P5, 4)]
+BOOTLOADER = 0xff00
+
+
+def board_firmware(name):
+    """The .hex of one board, next to the firmware the other tests use."""
+    reference = find_firmware()
+    if reference is None:
+        raise unittest.SkipTest("no firmware built")
+    path = Path(reference).with_name(f"{name}_default_smk.hex")
+    if not path.exists():
+        raise unittest.SkipTest(f"{path.name} is not built")
+    return str(path)
+
+
+class L65Matrix:
+    """The L65's keys and knob. A pressed key pulls its row low only while its
+    column is an output and low. The knob sits on P7.4 and P4.6."""
+
+    def __init__(self):
+        self.pressed = set()
+        self.knob = (1, 1)
+
+    def press(self, col, row):
+        self.pressed.add((col, row))
+
+    def release(self, col, row):
+        self.pressed.discard((col, row))
+
+    def inject(self, sess):
+        cache = {}
+
+        def port(addr):
+            if addr not in cache:
+                cache[addr] = sess.get_sfr(addr) or 0
+            return cache[addr]
+
+        pins = {P5: 0xff, P7: 0xff if self.knob[0] else 0xef}
+        for col, row in self.pressed:
+            col_port, col_bit = L65_COL_PIN[col]
+            if port(PORT_DIR[col_port]) >> col_bit & 1 and not port(col_port) >> col_bit & 1:
+                row_port, row_bit = L65_ROW_PIN[row]
+                pins[row_port] &= ~(1 << row_bit)
+        for addr, level in pins.items():
+            sess.set_pin(addr, level)
+
+
+class WomierL65Sim(Air60Sim):
+    """The Womier L65, or its probe. The simulator has no outside level for P4, so
+    the tests write P4's inputs into the port register, which reads back the same."""
+
+    BOARD = "womier-l65"
+
+    def __init__(self, firmware=None, sim=None):
+        super().__init__(firmware or board_firmware(self.BOARD), sim)
+        self.matrix = L65Matrix()
+
+    def start(self, release_after=None):
+        """Boot with the keys in `self.matrix` held. They are let go after
+        `release_after` reads of the rescue key. Returns where it ended up:
+        "bootloader" or "main"."""
+        rescue, main = self._a("rescue_key_down"), self._a("kb_update_switches")
+        self.cmd("reset")
+        self.cmd("set mem rom 0x%x 0x22" % self._a("delay_us"))   # RET
+        self.cmd("set mem rom 0x%x 0x22" % self._a("delay_ms"))   # RET
+        for addr in (rescue, main, BOOTLOADER):
+            self.brk(addr)
+        self.rescue_reads = 0
+        for _ in range(100):
+            at = self.stopped_at(self.run())
+            if at == rescue:
+                if self.rescue_reads == release_after:
+                    self.matrix.pressed.clear()
+                self.rescue_reads += 1
+                self.matrix.inject(self)
+            elif at in (main, BOOTLOADER):
+                self.cmd("delete")
+                return "main" if at == main else "bootloader"
+            else:
+                raise AssertionError("stopped at %r" % at)
+        raise AssertionError("start-up did not finish")
+
+    def boot(self, usb=True):
+        if self.start() != "main":
+            raise AssertionError("did not reach the main loop")
+
+    def run_to(self, name, times=1):
+        self.brk(self._a(name))
+        for _ in range(times):
+            self.run()
+        self.cmd("delete")
+
+    def set_latch_bit(self, port, bit, level):
+        value = self.get_sfr(port)
+        self.set_sfr(port, value | 1 << bit if level else value & ~(1 << bit))
+
+    def turn_knob(self, *phases):
+        """Step the knob through (P7.4, P4.6) levels, two samples each."""
+        for a, b in phases:
+            self.run_to("l65_encoder_sample")
+            self.matrix.knob = (a, b)
+            self.matrix.inject(self)
+            self.set_latch_bit(P4, 6, b)
+            self.run_to("l65_encoder_sample", 2)
+
+    def ep2_reports(self, report_id):
+        reports = [[int(x, 16) for x in m.split()]
+                   for m in re.findall(r"\[SIE\] EP2 IN \d+ bytes:((?: [0-9a-f]{2})*)", self.stderr_text())]
+        return [r for r in reports if r and r[0] == report_id]
+
+
+class WomierL65ProbeSim(WomierL65Sim):
+    BOARD = "womier-l65-probe"

@@ -22,10 +22,16 @@
 #ifdef RF_ENABLED
 #    include "rf_controller.h"
 #endif
+#ifdef RESCUE_KEY_ENABLED
+#    include "rescue.h"
+#endif
 void init(void)
 {
     ldo_init();
     clock_init();
+#ifdef RESCUE_KEY_ENABLED
+    rescue_check(); // not earlier: anything before clock_init() bricks the keyboard
+#endif
 #ifdef DEBUG_SINK_UART
     uart_init();
 #endif
