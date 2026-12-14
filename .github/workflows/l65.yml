@@ -19,31 +19,34 @@ jobs:
         with:
           fetch-depth: 0
       - uses: cachix/install-nix-action@v31
+      # Nix cannot read a SHA-256 git repository, so the flake is given as a plain folder.
       - name: Tools
-        run: nix develop --command sdcc --version
+        run: |
+          set -o pipefail
+          nix develop "path:$PWD" --profile "$RUNNER_TEMP/dev" --command sdcc --version 2>&1 | tee tools.log
       - name: Build debug
         run: |
           set -o pipefail
-          nix develop --command bash -c 'meson setup build && meson compile -C build' 2>&1 | tee build.log
+          nix develop "$RUNNER_TEMP/dev" --command bash -c 'meson setup build && meson compile -C build' 2>&1 | tee build.log
       - name: Build release
         run: |
           set -o pipefail
-          nix develop --command bash -c 'meson setup release -Dbuildtype=release && meson compile -C release' 2>&1 | tee release.log
+          nix develop "$RUNNER_TEMP/dev" --command bash -c 'meson setup release -Dbuildtype=release && meson compile -C release' 2>&1 | tee release.log
       - name: Simulator tests
         run: |
           set -o pipefail
-          nix develop --command meson test -C build --print-errorlogs 2>&1 | tee test.log
+          nix develop "$RUNNER_TEMP/dev" --command meson test -C build --print-errorlogs 2>&1 | tee test.log
       - name: Other boards unchanged
         run: |
           first=$(git rev-list --max-parents=0 HEAD)
           git worktree add ../first "$first"
-          nix develop --command bash -c 'cd ../first && meson setup release -Dbuildtype=release && meson compile -C release' > first.log 2>&1
+          nix develop "$RUNNER_TEMP/dev" --command bash -c 'cd ../first && meson setup release -Dbuildtype=release && meson compile -C release' > first.log 2>&1
           for old in ../first/release/*_smk.hex; do cmp "$old" "release/$(basename "$old")"; done 2>&1 | tee compare.log
           test ! -s compare.log
       - name: Report
         if: always()
         run: |
-          for f in build release test compare; do
+          for f in tools build release test compare; do
             [ -s $f.log ] && python3 utils/ci_notice.py $f $f.log 7000 || true
           done
           { sha256sum release/*_smk.hex; grep -hE 'ROM/EPROM|EXTERNAL RAM|Stack starts' release/*.mem; } > sizes.log 2>&1 || true
