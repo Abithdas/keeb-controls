@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Womier L65: every key, the knob, the power pin and the pin set-up."""
 
+import time
 import unittest
 
 from sim import Sim
@@ -58,6 +59,7 @@ class TestKeys(L65Test):
                     group.append(entry)
                     waiting.remove(entry)
             before = len(self.kb.ep1_reports())
+            began = time.time()
             for slot, _, _ in group:
                 self.kb.matrix.press(*position(slot))
             self.kb.scan()
@@ -72,6 +74,7 @@ class TestKeys(L65Test):
                 self.kb.matrix.release(*position(slot))
             self.kb.scan()
             self.assertEqual(self.kb.ep1_reports()[-1], [0] * 8)
+            print([e[0] for e in group], "%.1f s" % (time.time() - began), len(self.kb.stderr_text()), flush=True)
 
     def test_every_key(self):
         self.assertEqual(len(BASE), 65)          # 67 switches less Fn and the knob

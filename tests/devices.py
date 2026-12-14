@@ -525,10 +525,18 @@ class WomierL65Sim(Air60Sim):
     def scan(self, times=3):
         """Run whole matrix scans (two reads for each of the 16 columns) with the keys held."""
         self.brk(self._a("user_matrix_read_rows"))
-        for _ in range(32 * times):
+        slow = []
+        for step in range(32 * times):
+            t0 = time.time()
             self.run()
+            t1 = time.time()
             self.matrix.inject(self)
+            t2 = time.time()
+            if t2 - t0 > 0.3:
+                slow.append((step, round(t1 - t0, 2), round(t2 - t1, 2)))
         self.cmd("delete")
+        if slow:
+            print("slow steps", slow, flush=True)
 
     def run_to(self, name, times=1):
         self.brk(self._a(name))
