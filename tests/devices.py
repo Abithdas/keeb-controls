@@ -596,11 +596,11 @@ class WomierL65WirelessSim(WomierL65Sim):
         super().boot(usb)
         self.freeze_keys(True)
 
-    def scan(self, times=3):
+    def scan(self, times=1):
         self.freeze_keys(False)
         super().scan(times)
-        super().run_to("matrix_task", 2)                          # finish and process the last one
-        self.freeze_keys(True)
+        self.freeze_keys(True)                                    # lets the running scan finish
+        super().run_to("matrix_task", 2)
 
     def run_to(self, name, times=1):
         """Stops early, and for good, when the firmware switches the chip off."""

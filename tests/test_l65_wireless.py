@@ -247,6 +247,7 @@ class TestLinkKeys(WirelessTest):
         self.kb.wait_ms(140)
         self.connect()
         self.kb.matrix.press(*FN)
+        self.kb.scan()
         self.kb.matrix.press(*R)
         self.kb.scan()
         self.kb.set_variable("l65_rf_pair_ms", 2990, 2)
@@ -315,7 +316,7 @@ class TestSleep(WirelessTest):
             self.assertEqual(self.kb.get_sfr(port) & mask, 0)
         outputs_low(P0, 0xfb)                    # all but P0.2
         outputs_low(P4, 0x6d)                    # columns and the knob
-        outputs_low(P5, 0x87)
+        outputs_low(P5, 0x85)                    # P5.1 too, but the simulator's INT0 raises it with P4.2
         outputs_low(P6, 0xff)
         outputs_low(P7, 0x10)
         self.assertEqual(self.kb.get_sfr(P4) & 2, 2, "P4.1")

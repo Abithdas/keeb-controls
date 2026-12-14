@@ -199,9 +199,12 @@ class cl_sh68f90_sie : public cl_hw
                 // the 1ms scan handler. uCsim's own Timer2 overflows ~12x too fast for
                 // its modelled clock, so the scan+LED ISR storms and starves the main
                 // loop. Drive it instead from this calibrated virtual flag (0x1f09) at a
-                // rate the ISR can keep up with, gated on the scan enable IEN0(0xa8).bit0
-                // and T2CON.TR2(0x04). clr_bit=true on the it_src auto-clears the flag.
-                if ((sfr->get(0xa8) & 0x01) && (sfr->get(0xc8) & 0x04)) xram->set(0x1f09, xram->get(0x1f09) | 0x01);
+                // rate the ISR can keep up with, gated on T2CON.TR2(0x04). Like TF2 on the
+                // chip it stays set while IEN0(0xa8).bit0 is off and is served afterwards:
+                // dropping it there can stop the ticks for good, when a main loop that masks
+                // the interrupt on every pass runs in step with this timebase.
+                // clr_bit=true on the it_src auto-clears the flag.
+                if (sfr->get(0xc8) & 0x04) xram->set(0x1f09, xram->get(0x1f09) | 0x01);
             }
         }
         return 0;
