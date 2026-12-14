@@ -21,7 +21,7 @@ import subprocess
 import threading
 import time
 
-from sim import find_firmware, find_sim, load_symbols
+from sim import find_firmware, find_sim, load_symbols, read_intel_hex
 from pathlib import Path
 
 # --- Air60 matrix wiring (src/keyboards/nuphy-air60/kbdef.h) ----------------
@@ -526,6 +526,7 @@ class WomierL65Sim(Air60Sim):
             elif at == wireless:
                 self.set_mode_switch(self.mode)
                 self.set_latch_bit(P4, 7, 1)                      # the module is ready
+                self.set_latch_bit(P4, 6, self.matrix.knob[1])    # the knob rests
             else:
                 raise AssertionError("stopped at %r" % at)
         raise AssertionError("start-up did not finish")
@@ -580,8 +581,87 @@ class WomierL65WirelessSim(WomierL65Sim):
 
     def __init__(self, mode="2.4G"):
         self.taken = 0
+        self.asleep = False
         super().__init__()
         self.mode = mode
+        self.scan_code = read_intel_hex(self.firmware)[self._a("matrix_scan_full")]
+
+    def freeze_keys(self, frozen):
+        """Keys only count while scan() answers each row read, so stop the firmware's own
+        scans in between: the keys stay as the last scan() left them."""
+        self.cmd("set mem rom 0x%x 0x%02x" % (
+            self._a("matrix_scan_full"), 0x22 if frozen else self.scan_code))
+
+    def boot(self, usb=True):
+        super().boot(usb)
+        self.freeze_keys(True)
+
+    def scan(self, times=3):
+        self.freeze_keys(False)
+        super().scan(times)
+        super().run_to("matrix_task", 2)                          # finish and process the last one
+        self.freeze_keys(True)
+
+    def run_to(self, name, times=1):
+        """Stops early, and for good, when the firmware switches the chip off."""
+        asleep = self._a("power_enter_powerdown")
+        if self.asleep:
+            return
+        self.brk(self._a(name))
+        self.brk(asleep)
+        for _ in range(times):
+            if self.stopped_at(self.run()) == asleep:
+                self.asleep = True
+                break
+        self.cmd("delete")
+
+    def wake(self):
+        """Wake up by a key, without the chip's own power-down."""
+        self.cmd("set mem rom 0x%x 0x22" % self._a("power_enter_powerdown"))
+        self.asleep = False
+        self.brk(self._a("user_sleep_wake"))
+        self.run()
+        self.cmd("delete")
+
+    def cmd(self, c):
+        try:
+            return super().cmd(c)
+        except TimeoutError:
+            raise AssertionError("the firmware hangs: " + self.where()) from None
+
+    def where(self):
+        """Where a hanging firmware spends its time, and the registers that could explain it."""
+        def talk(line, pause):
+            self.sock.sendall(line)
+            time.sleep(pause)
+            self.sock.settimeout(0.5)
+            data = b""
+            try:
+                while True:
+                    data += self.sock.recv(65536)
+            except OSError:
+                pass
+            return data.decode("latin1").replace("\0", "").replace("\r", "")
+
+        code = []
+        with open(Path(self.firmware).with_suffix(".map")) as f:
+            for line in f:
+                m = re.match(r"C:\s+([0-9A-Fa-f]+)\s+(\S+)", line)
+                if m:
+                    code.append((int(m.group(1), 16), m.group(2)))
+        code.sort()
+        places = []
+        for _ in range(8):
+            out = talk(b"stop\n", 0.2) + talk(b"pc\n", 0.1)
+            at = [int(x, 16) for x in re.findall(r"0x0*([0-9a-fA-F]{1,4})\b", out)]
+            near = [(a, n) for a, n in code if at and a <= at[-1]]
+            places.append("%s+%x" % (near[-1][1], at[-1] - near[-1][0]) if near else repr(out[-80:]))
+            self.sock.sendall(b"run\n")
+            time.sleep(0.05)
+        registers = talk(b"stop\n", 0.2) + "".join(
+            talk(b"dump sfr 0x%x 0x%x\n" % (a, a), 0.1) for a in (0x81, 0x87, 0xa8, 0xa9, 0xc8, 0xd8, 0xb5, 0xb9))
+        self.sock.settimeout(10)
+        return "\n".join([", ".join(places), registers[-1500:]])
 
     def _drain_stderr(self):
         # Serial bytes come without line ends, so do not wait for one.

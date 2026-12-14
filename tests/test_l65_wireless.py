@@ -257,17 +257,32 @@ class TestLinkKeys(WirelessTest):
         self.assertEqual(self.kb.messages(LINK), [])
 
 
+class TestUndisturbed(unittest.TestCase):
+    """The firmware on its own for a while, its key scans included."""
+
+    def run_free(self, mode):
+        kb = WomierL65WirelessSim(mode)
+        self.addCleanup(kb.close)
+        kb.boot()
+        kb.freeze_keys(False)
+        kb.wait_ms(250)
+        self.assertFalse(kb.asleep)
+
+    def test_cable(self):
+        self.run_free("cable")
+
+    def test_24g(self):
+        self.run_free("2.4G")
+
+    def test_bluetooth(self):
+        self.run_free("bluetooth")
+
+
 class TestSleep(WirelessTest):
     def fall_asleep(self):
         self.kb.set_variable("l65_rf_second_ms", 950, 2)
-        self.kb.brk(self.kb._a("power_enter_powerdown"))
-        self.kb.brk(self.kb._a("l65_power_sample"))
-        for _ in range(12):
-            if self.kb.stopped_at(self.kb.run()) == self.kb._a("power_enter_powerdown"):
-                self.kb.cmd("delete")
-                return True
-        self.kb.cmd("delete")
-        return False
+        self.kb.wait_ms(120)
+        return self.kb.asleep
 
     def test_without_connection(self):
         self.kb.module_status(state=2)
@@ -291,7 +306,8 @@ class TestSleep(WirelessTest):
 
         self.kb.set_variable("l65_rf_low_battery", 199)
         self.kb.module_status(battery=700)
-        self.assertTrue(self.fall_asleep(), "the battery is empty")
+        self.kb.wait_ms(10)
+        self.assertTrue(self.kb.asleep, "the battery is empty")
         self.assertEqual(self.kb.messages(POWER, SLEEP), [[SLEEP, 8, 7, 0], [POWER, 0, 0, 0]])
 
         def outputs_low(port, mask):
@@ -311,9 +327,7 @@ class TestSleep(WirelessTest):
         self.assertEqual(self.kb.get_sfr(0xa8) & 2, 2, "a key can wake it")
         self.assertEqual(self.kb.get_sfr(IEN1) & ES0, 0)
 
-        # Wake up: skip the chip's own power-down, which the simulator cannot leave by a key.
-        self.kb.cmd("set mem rom 0x%x 0x22" % self.kb._a("power_enter_powerdown"))
-        self.kb.run_to("user_sleep_wake")
+        self.kb.wake()
         self.kb.run_to("kb_update_switches")
         self.assertEqual(self.kb.get_sfr(PORT_DIR[P0]) & 4, 4, "P0.2 low wakes the module")
         self.assertEqual(self.kb.get_sfr(P0) & 4, 0)
@@ -334,14 +348,8 @@ class TestCableSleep(WirelessTest):
     MODE = "cable"
 
     def asleep(self):
-        self.kb.brk(self.kb._a("power_enter_powerdown"))
-        self.kb.brk(self.kb._a("l65_power_sample"))
-        for _ in range(4):
-            if self.kb.stopped_at(self.kb.run()) == self.kb._a("power_enter_powerdown"):
-                self.kb.cmd("delete")
-                return True
-        self.kb.cmd("delete")
-        return False
+        self.kb.wait_ms(40)
+        return self.kb.asleep
 
     def test_on_battery(self):
         self.kb.loops(2)
