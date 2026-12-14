@@ -12,3 +12,11 @@ __pycache__/
 
 # Cargo build dir (tools/smk-console)
 target/
+
+build.log
+release.log
+test.log
+compare.log
+first.log
+sizes.log
+release/
