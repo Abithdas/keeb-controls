@@ -1,0 +1,58 @@
+name: Womier L65 firmware
+
+on:
+  push:
+    branches: [womier-firmware]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@v31
+      - name: Tools
+        run: nix develop --command sdcc --version
+      - name: Build debug
+        run: |
+          set -o pipefail
+          nix develop --command bash -c 'meson setup build && meson compile -C build' 2>&1 | tee build.log
+      - name: Build release
+        run: |
+          set -o pipefail
+          nix develop --command bash -c 'meson setup release -Dbuildtype=release && meson compile -C release' 2>&1 | tee release.log
+      - name: Simulator tests
+        run: |
+          set -o pipefail
+          nix develop --command meson test -C build --print-errorlogs 2>&1 | tee test.log
+      - name: Other boards unchanged
+        run: |
+          first=$(git rev-list --max-parents=0 HEAD)
+          git worktree add ../first "$first"
+          nix develop --command bash -c 'cd ../first && meson setup release -Dbuildtype=release && meson compile -C release' > first.log 2>&1
+          for old in ../first/release/*_smk.hex; do cmp "$old" "release/$(basename "$old")"; done 2>&1 | tee compare.log
+          test ! -s compare.log
+      - name: Report
+        if: always()
+        run: |
+          for f in build release test compare; do
+            [ -s $f.log ] && python3 utils/ci_notice.py $f $f.log 7000 || true
+          done
+          { sha256sum release/*_smk.hex; grep -hE 'ROM/EPROM|EXTERNAL RAM|Stack starts' release/*.mem; } > sizes.log 2>&1 || true
+          python3 utils/ci_notice.py sizes sizes.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: l65-firmware-untested
+          path: |
+            release/*l65*.hex
+            build/*l65*.hex
+          if-no-files-found: ignore
