@@ -10,3 +10,9 @@ void l65_power_sample(void);
 
 /* Is the cable supplying power? */
 bool l65_usb_power(void);
+
+/* No cable power for ten seconds. */
+bool l65_power_gone(void);
+
+/* Starts those ten seconds again. */
+void l65_power_wake(void);

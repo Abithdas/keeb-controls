@@ -32,7 +32,7 @@ parts = [
     ['aula-f75-probe', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'led_rows': '6', 'led_cols': '15', 'led_cx2': '14', 'led_cy2': '5' }],
 
     # Womier L65: same platform as the AULA F75, 16 columns. See docs/keyboards/womier-l65.md.
-    ['womier-l65', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'rescue_key': true, 'led_rows': '6', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '5' }],
+    ['womier-l65', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'wireless': 'euart0', 'rescue_key': true, 'sleep_request': true, 'led_rows': '6', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '5' }],
     # Bring-up probe for the L65: USB and the ways back to the bootloader, nothing else.
     ['womier-l65-probe', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'rescue_key': true, 'led_rows': '6', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '5' }],
 
@@ -185,6 +185,7 @@ possible_src_keyboard = [
     'gm610_macro.c',
     'l65_encoder.c',
     'l65_power.c',
+    'l65_rf.c',
 ]
 
 possible_src_layout = [
@@ -373,6 +374,11 @@ foreach part : parts
         if options.get('rescue_key', false)
             src_main += 'src/keyboards/womier-l65/rescue.c'
             cc_args += '-DRESCUE_KEY_ENABLED=1'
+        endif
+
+        # The keyboard may ask for sleep itself: no connection, or an empty battery.
+        if options.get('sleep_request', false)
+            cc_args += '-DSLEEP_REQUEST_ENABLED=1'
         endif
 
         # Priorite d'interruption USB. Par defaut SMK laisse toutes les interruptions au

@@ -38,9 +38,19 @@ jobs:
           cd build
           nix develop "$RUNNER_TEMP/dev" --command timeout -s INT 500 \
             python3 -m unittest discover -v --durations 12 -s ../tests -t ../tests -p 'test_[lpr][6re][5os]*.py' 2>&1 | tee ../l65.log
+      # The files that would go onto a keyboard are the release ones, so test those too.
+      - name: L65 tests, release files
+        if: always()
+        run: |
+          set -o pipefail
+          cd release
+          nix develop "$RUNNER_TEMP/dev" --command timeout -s INT 500 \
+            python3 -m unittest discover -v --durations 12 -s ../tests -t ../tests -p 'test_[lpr][6re][5os]*.py' 2>&1 | tee ../l65-release.log
       - name: Report the L65 tests
         if: always()
-        run: python3 utils/ci_notice.py l65 l65.log 20000
+        run: |
+          python3 utils/ci_notice.py l65 l65.log 14000
+          python3 utils/ci_notice.py l65-release l65-release.log 14000
       - name: Simulator tests
         if: always()
         run: |

@@ -492,6 +492,14 @@ class WomierL65Sim(Air60Sim):
     def __init__(self, firmware=None, sim=None):
         super().__init__(firmware or board_firmware(self.BOARD), sim)
         self.matrix = L65Matrix()
+        self.mode = "cable"
+
+    def set_mode_switch(self, mode):
+        """Slide the mode switch. P0.6 low = 2.4G, P0.5 low = Bluetooth. P0 has no outside
+        level either, so this goes into the port register too."""
+        self.mode = mode
+        self.set_latch_bit(P0, 5, mode != "bluetooth")
+        self.set_latch_bit(P0, 6, mode != "2.4G")
 
     def start(self, release_after=None):
         """Boot with the keys in `self.matrix` held. They are let go after
@@ -501,7 +509,8 @@ class WomierL65Sim(Air60Sim):
         self.cmd("reset")
         self.cmd("set mem rom 0x%x 0x22" % self._a("delay_us"))   # RET
         self.cmd("set mem rom 0x%x 0x22" % self._a("delay_ms"))   # RET
-        for addr in (rescue, main, BOOTLOADER):
+        wireless = self.sym.get("rf_init")                        # the probe has none
+        for addr in filter(None, (rescue, main, BOOTLOADER, wireless)):
             self.brk(addr)
         self.rescue_reads = 0
         for _ in range(100):
@@ -514,6 +523,9 @@ class WomierL65Sim(Air60Sim):
             elif at in (main, BOOTLOADER):
                 self.cmd("delete")
                 return "main" if at == main else "bootloader"
+            elif at == wireless:
+                self.set_mode_switch(self.mode)
+                self.set_latch_bit(P4, 7, 1)                      # the module is ready
             else:
                 raise AssertionError("stopped at %r" % at)
         raise AssertionError("start-up did not finish")
@@ -557,3 +569,69 @@ class WomierL65Sim(Air60Sim):
 
 class WomierL65ProbeSim(WomierL65Sim):
     BOARD = "womier-l65-probe"
+
+
+class WomierL65WirelessSim(WomierL65Sim):
+    """The L65 with its wireless module: collects what goes to the module and sends replies.
+    The simulator passes the raw serial bytes through on stderr."""
+
+    UART_RX = 0x1f18
+    LENGTHS = {0x01: 6, 0x02: 30, 0x03: 13, 0x06: 6, 0x09: 32, 0x0b: 6, 0x0c: 6, 0x0e: 6, 0xf0: 6}
+
+    def __init__(self, mode="2.4G"):
+        self.taken = 0
+        super().__init__()
+        self.mode = mode
+
+    def _drain_stderr(self):
+        # Serial bytes come without line ends, so do not wait for one.
+        for data in iter(lambda: self.proc.stderr.read1(4096), b""):
+            with self._serr_lock:
+                self.serr.append(data.decode("latin1"))
+
+    def all_messages(self):
+        """Every message so far, without its header and its (checked) sum."""
+        time.sleep(0.02)                                          # let the last bytes arrive
+        raw = re.sub(r"\[SIE\][^\n]*\n", "", self.stderr_text()).encode("latin1")
+        at = raw.find(bytes([0x01, 0x09, 0x00, 0x0f]))
+        out = []
+        while 0 <= at < len(raw):
+            size = self.LENGTHS.get(raw[at + 1]) if raw[at] == 1 and at + 1 < len(raw) else None
+            if size is None or at + size > len(raw):
+                raise AssertionError("bad message: %s" % raw[at:at + 40].hex(" "))
+            message = raw[at:at + size]
+            if (0x55 - sum(message[:-1])) & 0xff != message[-1]:
+                raise AssertionError("bad sum: %s" % message.hex(" "))
+            out.append(list(message[1:-1]))
+            at += size
+        return out
+
+    def messages(self, *commands):
+        """The messages since the last call, only those with the given commands if any."""
+        everything = self.all_messages()
+        new, self.taken = everything[self.taken:], len(everything)
+        return [m for m in new if not commands or m[0] in commands]
+
+    def loops(self, times=1):
+        self.run_to("rf_task", times)
+
+    def wait_ms(self, ms):
+        self.run_to("l65_power_sample", -(-ms // 10))
+        self.loops(2)
+
+    def module_sends(self, data, with_sum=True):
+        data = list(data)
+        if with_sum:
+            data.append((0x55 - sum(data)) & 0xff)
+        self.loops()
+        for byte in data:
+            self.cmd("set mem xram 0x%x 0x%02x" % (self.UART_RX, byte))
+            self.loops()
+        self.loops(2)
+
+    def module_status(self, slot=0, state=3, leds=0, battery=900):
+        self.module_sends([0x02, 0x06, 0, leds, slot, state, battery & 0xff, battery >> 8, 0])
+
+    def set_variable(self, name, value, size=1):
+        self.cmd("set mem xram 0x%x %s" % (
+            self._a(name), " ".join("0x%02x" % b for b in value.to_bytes(size, "little"))))

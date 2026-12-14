@@ -40,6 +40,35 @@ P0.3 as a candidate.
 Unknown: P0.7 (an input the original debounces to set or clear one saved flag), P4.1 (output, low while awake, high
 during sleep), P7.5–P7.7 (outputs, low).
 
+## Wireless
+
+The module speaks the F75's language (`aula_rf.c` describes it). `l65_rf.c` is written separately because these differ:
+
+| What | L65 | F75 |
+|---|---|---|
+| Names at start | "Womier-L65 5.0 ", then "Womier-L65 3.0 ", 15 characters | other order, 16 characters |
+| Key message (02) | modifiers, **five keys**, 0, 16-byte bitmap of the keys beyond the fifth | reserved byte after the modifiers |
+| Status, state byte | 1 pairing, 2 reconnecting, **3 connected** | any value but 0 is treated as connected |
+| Announcement (type 03) | answered with F0 | not answered |
+| Before sleep | connected: `0C 08 07`, then `0B 00`; otherwise `0B 01` | not sent by the port |
+
+Messages of type 08 (settings through the receiver) are ignored. After the last key is released, the empty key message
+is repeated three times, as the original does.
+
+| Keys | With the switch on | Short press | Held for three seconds |
+|---|---|---|---|
+| Fn + Q, W, E | Bluetooth | device 1, 2, 3 | pair it |
+| Fn + R | 2.4G | nothing | pair the receiver |
+
+## Sleep
+
+| Switch | Sleeps after | Wakes by |
+|---|---|---|
+| 2.4G, Bluetooth | about 10 minutes without a key; 20 s without a connection (60 s while pairing); empty battery | any key |
+| Cable | the computer suspends it, or 10 s without cable power | any key, the computer |
+
+The knob and the mode switch do not wake it; nor do they on the original.
+
 ## Ways to the bootloader
 
 1. A request over USB, as on every SMK board.
@@ -52,6 +81,6 @@ during sleep), P7.5–P7.7 (outputs, low).
 | Board | What it does |
 |---|---|
 | `womier-l65-probe` | USB and ways 1 and 2 to the bootloader. Configures no pin. Does not type. |
-| `womier-l65` | Typing, knob and power handling by cable. No lights, wireless or sleep yet. |
+| `womier-l65` | Typing and knob by cable, 2.4G and Bluetooth; sleep. No lights yet. |
 
-Neither sleeps, so do not leave them running on the battery.
+The probe does not sleep, so do not leave it running on the battery.

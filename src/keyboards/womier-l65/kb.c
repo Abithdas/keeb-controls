@@ -4,6 +4,7 @@
 #include "rescue.h"
 #include "l65_encoder.h"
 #include "l65_power.h"
+#include "l65_rf.h"
 
 #define RESCUE_HOLD_TICKS 6000 /* about three seconds */
 
@@ -30,23 +31,68 @@ void l65_tick(void)
     }
 }
 
+void kb_init(void)
+{
+    rf_init();
+}
+
 void kb_update(void)
 {
     l65_encoder_task();
     l65_power_task();
+    rf_task();
+
+    /* On battery in the cable position no host can ever suspend the bus, so do it here. */
+    if (!rf_is_wireless() && l65_power_gone()) {
+        usb_suspended = 1;
+    }
+}
+
+bool kb_process_record(uint16_t keycode, bool key_pressed)
+{
+    rf_note_activity();
+
+    switch (keycode) {
+        case LNK_BT1:
+            rf_link_key(RF_KEY_BT1, key_pressed);
+            return false;
+        case LNK_BT2:
+            rf_link_key(RF_KEY_BT2, key_pressed);
+            return false;
+        case LNK_BT3:
+            rf_link_key(RF_KEY_BT3, key_pressed);
+            return false;
+        case LNK_24G:
+            rf_link_key(RF_KEY_24G, key_pressed);
+            return false;
+        default:
+            return true;
+    }
 }
 
 void kb_send_report(__xdata report_keyboard_t *report)
 {
+    if (rf_is_wireless()) {
+        rf_send_report(report);
+        return;
+    }
     usb_send_report(report);
 }
 
 void kb_send_nkro(__xdata report_nkro_t *report)
 {
+    if (rf_is_wireless()) {
+        rf_send_nkro(report);
+        return;
+    }
     usb_send_nkro(report);
 }
 
 void kb_send_extra(__xdata report_extra_t *report)
 {
+    if (rf_is_wireless()) {
+        rf_send_extra(report);
+        return;
+    }
     usb_send_extra(report);
 }

@@ -8,15 +8,29 @@
  */
 #define TICKS_PER_SAMPLE 20
 #define EQUAL_SAMPLES    3
+#define GONE_SAMPLES     1000
 
 static uint8_t last_tick;
 static uint8_t high_samples;
 static uint8_t low_samples;
 static bool    usb_power;
 
+/* Not static: the tests shorten the wait. */
+__xdata uint16_t l65_power_gone_samples;
+
 bool l65_usb_power(void)
 {
     return usb_power;
+}
+
+bool l65_power_gone(void)
+{
+    return l65_power_gone_samples >= GONE_SAMPLES;
+}
+
+void l65_power_wake(void)
+{
+    l65_power_gone_samples = 0;
 }
 
 void l65_power_sample(void)
@@ -36,9 +50,11 @@ void l65_power_sample(void)
     }
 
     if (usb_power) {
-        P0_3 = 0;
+        P0_3                   = 0;
+        l65_power_gone_samples = 0;
     } else {
         P0_3 = 1;
+        if (l65_power_gone_samples < GONE_SAMPLES) l65_power_gone_samples++;
     }
 }
 

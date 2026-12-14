@@ -39,7 +39,7 @@ class cl_sh68f90_sie : public cl_hw
     class cl_memory_cell   *cell_ep1con, *cell_iep1cnt;
     class cl_memory_cell   *cell_ep2con, *cell_iep2cnt;
     class cl_memory_cell   *cell_pllcon;
-    class cl_memory_cell   *cell_sbuf, *cell_scon;
+    class cl_memory_cell   *cell_sbuf, *cell_scon, *cell_uart_rx;
     class cl_memory_cell   *cell_p1, *cell_p2, *cell_p3, *cell_p5, *cell_p7;
     class cl_memory_cell   *cell_p0, *cell_p4;
     class cl_memory_cell   *cell_ibcon5, *cell_rststat, *cell_pcon;
@@ -73,7 +73,7 @@ class cl_sh68f90_sie : public cl_hw
         cell_ep1con = cell_iep1cnt = 0;
         cell_ep2con = cell_iep2cnt = 0;
         cell_pllcon                = 0;
-        cell_sbuf = cell_scon = 0;
+        cell_sbuf = cell_scon = cell_uart_rx = 0;
         cell_p1 = cell_p2 = cell_p3 = cell_p5 = cell_p7 = 0;
         cell_p0 = cell_p4 = 0;
         pwm_acc           = 0;
@@ -124,6 +124,7 @@ class cl_sh68f90_sie : public cl_hw
             // real data.
             cell_pinext_p5 = register_cell(xram, 0x1f15);
             cell_pinext_p7 = register_cell(xram, 0x1f17);
+            cell_uart_rx   = register_cell(xram, 0x1f18); // a byte arriving at the UART
         }
         class cl_address_space *bas = uc->address_space("bits");
         if (bas) {
@@ -211,6 +212,12 @@ class cl_sh68f90_sie : public cl_hw
         // cells (read() applies them to the input bits).
         if (cell == cell_pinext_p5) pin_ext[5] = *val & 0xff;
         if (cell == cell_pinext_p7) pin_ext[7] = *val & 0xff;
+        // Board model sends the UART a byte: it lands in SBUF and raises SCON.RI (bit0).
+        // set() does not come back through write(), so nothing is transmitted.
+        if (cell == cell_uart_rx && cell_sbuf && cell_scon) {
+            cell_sbuf->set(*val & 0xff);
+            cell_scon->set(cell_scon->get() | 0x01);
+        }
         // Flash ISP: the firmware writes the IB register file then commits with
         // IB_CON5(0xf6)=0x06. Opcode in IB_CON1(0xf2): 0xe6=erase, 0x6e=program.
         // Address = XPAGE(0xf7)<<8 | IB_OFFSET(0xfb); program data = IB_DATA(0xfc).
@@ -335,6 +342,9 @@ void cl_sh68f90_interrupt::added_to_uc(void)
     // enable IEN1(0xa9)._ES0(0x40); request SCON(0xd8).TI(0x02). The SIE sets TI on
     // each SBUF write, so this fires and uart_interrupt_handler clears uart_tx_busy.
     uc->it_sources->add(is = new cl_it_src(uc, 0x103, sfr->get_cell(0xa9), 0x40, sfr->get_cell(0xd8), 0x02, 0x006b, false, false, "UART TI (SH68F90)", 13));
+    is->init();
+    // The same vector for a received byte, SCON.RI(0x01).
+    uc->it_sources->add(is = new cl_it_src(uc, 0x109, sfr->get_cell(0xa9), 0x40, sfr->get_cell(0xd8), 0x01, 0x006b, false, false, "UART RI (SH68F90)", 13));
     is->init();
     // SH68F90 PWM0 interrupt (_INT_PWM0 = vector 8 @ 0x43), which drives the matrix
     // scan. enable IEN1(0xa9)._EPWM0(0x02); request a virtual flag at xram 0x1f08

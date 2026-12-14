@@ -9,7 +9,7 @@
  * Womier L65: SH68F90A, 258A:010C, 67 keys and a knob.
  * Where each pin was found is in docs/keyboards/womier-l65.md.
  *
- * This build works by cable only: no lights, no wireless, no sleep.
+ * No lights yet. Nothing here has run on a real keyboard.
  */
 #define USB_MANUFACTURER "SMK"
 #define USB_PRODUCT      "Womier L65 SMK"
@@ -28,6 +28,8 @@
 #define KNOB_A_P7 _P7_4
 #define KNOB_B_P4 _P4_6
 
+/* Mode switch: P0.6 low = 2.4G, P0.5 low = Bluetooth, both high = cable. See l65_rf.c. */
+
 /* Power */
 #define USB_POWER_P4 _P4_4 /* input, high while the cable supplies power */
 
@@ -36,6 +38,14 @@
 #define RESCUE_FN_ROW 5
 #define RESCUE_B_COL  5
 #define RESCUE_B_ROW  4
+
+/* The factory's Fn + Q, W, E and R */
+enum custom_keycodes {
+    LNK_BT1 = SAFE_RANGE,
+    LNK_BT2,
+    LNK_BT3,
+    LNK_24G,
+};
 
 /* Keys down in a column, bit N = row N. Refreshed by every scan. */
 uint8_t user_matrix_pressed(uint8_t col);

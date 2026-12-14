@@ -60,6 +60,13 @@ void sleep_note_activity(void)
     activity_seen = 1;
 }
 
+#    ifdef SLEEP_REQUEST_ENABLED
+void sleep_request(void)
+{
+    sleep_requested = 1;
+}
+#    endif
+
 static bool sleep_due(user_sleep_mode_t mode)
 {
     switch (mode) {
