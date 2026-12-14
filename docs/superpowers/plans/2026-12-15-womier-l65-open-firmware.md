@@ -23,9 +23,9 @@ Addresses are in the copy read on 2026-12-15. "Same" means identical to the F75 
 | Rows (inputs, active low) | P7.0–P7.3, P5.3, P5.4 | Same | row read at `0x5E19` |
 | Columns (active low, scan order) | P6.0–P6.7, P5.0, P5.1, P5.2, P5.7, P4.0, P4.2, P4.3, **P4.5** | 15 columns, no P4.5 | select table at `0x5D1B` |
 | Matrix size | **6 × 16** | 6 × 15 | same table; right-hand keys use column 15 |
-| Knob turn | P0.5, P0.6 | Same | `0x78F4` |
+| Knob turn | **P7.4, P4.6** | P0.5, P0.6 | `0x7C29`, volume codes at `0x2589` |
 | Knob press | column 15, row 1 | column 14, row 0 | slot 91 in the factory key map |
-| Mode switch | P7.4 and **P4.6** | P7.4 and P4.5 | `0x7C29` |
+| Mode switch | **P0.6** low = 2.4G, **P0.5** low = Bluetooth, both high = cable | P7.4 and P4.5 | `0x78F4` |
 | Wireless module | BK3632 over UART; direction P0.2, ready P4.7, baud registers `FF FB 0C` (260,870 baud) | Same | `0xA054`, `0xADF5`, `0x5E8A` |
 | Interrupt priorities | IPH1=42, IPL1=41 | Same | `0xB020` |
 | Lights | 18 outputs on P1, P2, P3 | Same | pin setup `0xA3B6` |
@@ -156,7 +156,7 @@ A key's matrix position is `column = slot / 6`, `row = slot % 6`, with the slots
 ### Task 6: 2.4G, Bluetooth, sleep, and the new USB layout
 
 **Files:**
-- Create: `src/keyboards/womier-l65/l65_rf.c`, `user_sleep.c` (from the F75 files; switch input P4.6, wake pins for 16 columns)
+- Create: `src/keyboards/womier-l65/l65_rf.c`, `user_sleep.c` (from the F75 files; switch inputs P0.5 and P0.6, wake pins for 16 columns)
 - Modify: `src/smk/usb.c`, `src/smk/usb.h`, `src/smk/report.c` behind `VIA_ENABLE`
 - Create: `src/smk/raw_hid.h`
 - Test: `tests/test_l65_link.py`, `tests/test_raw_hid.py`
