@@ -32,11 +32,22 @@ jobs:
         run: |
           set -o pipefail
           nix develop "$RUNNER_TEMP/dev" --command bash -c 'meson setup release -Dbuildtype=release && meson compile -C release' 2>&1 | tee release.log
+      - name: L65 tests
+        run: |
+          set -o pipefail
+          cd build
+          nix develop "$RUNNER_TEMP/dev" --command timeout -s INT 500 \
+            python3 -m unittest discover -v --durations 12 -s ../tests -t ../tests -p 'test_[lpr][6re][5os]*.py' 2>&1 | tee ../l65.log
+      - name: Report the L65 tests
+        if: always()
+        run: python3 utils/ci_notice.py l65 l65.log 20000
       - name: Simulator tests
+        if: always()
         run: |
           set -o pipefail
           nix develop "$RUNNER_TEMP/dev" --command meson test -C build --print-errorlogs 2>&1 | tee test.log
       - name: Other boards unchanged
+        if: always()
         run: |
           first=$(git rev-list --max-parents=0 HEAD)
           git worktree add ../first "$first"
@@ -47,7 +58,7 @@ jobs:
         if: always()
         run: |
           for f in tools build release test compare; do
-            [ -s $f.log ] && python3 utils/ci_notice.py $f $f.log 7000 || true
+            [ -s $f.log ] && python3 utils/ci_notice.py $f $f.log 4000 || true
           done
           { sha256sum release/*_smk.hex; grep -hE 'ROM/EPROM|EXTERNAL RAM|Stack starts' release/*.mem; } > sizes.log 2>&1 || true
           python3 utils/ci_notice.py sizes sizes.log

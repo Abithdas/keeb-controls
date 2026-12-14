@@ -455,6 +455,7 @@ class L65Matrix:
     def __init__(self):
         self.pressed = set()
         self.knob = (1, 1)
+        self.driven = {}
 
     def press(self, col, row):
         self.pressed.add((col, row))
@@ -477,7 +478,9 @@ class L65Matrix:
                 row_port, row_bit = L65_ROW_PIN[row]
                 pins[row_port] &= ~(1 << row_bit)
         for addr, level in pins.items():
-            sess.set_pin(addr, level)
+            if self.driven.get(addr) != level:
+                self.driven[addr] = level
+                sess.set_pin(addr, level)
 
 
 class WomierL65Sim(Air60Sim):
@@ -518,6 +521,14 @@ class WomierL65Sim(Air60Sim):
     def boot(self, usb=True):
         if self.start() != "main":
             raise AssertionError("did not reach the main loop")
+
+    def scan(self, times=3):
+        """Run whole matrix scans (two reads for each of the 16 columns) with the keys held."""
+        self.brk(self._a("user_matrix_read_rows"))
+        for _ in range(32 * times):
+            self.run()
+            self.matrix.inject(self)
+        self.cmd("delete")
 
     def run_to(self, name, times=1):
         self.brk(self._a(name))

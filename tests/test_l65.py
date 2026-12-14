@@ -48,12 +48,30 @@ class L65Test(unittest.TestCase):
 
 class TestKeys(L65Test):
     def check(self, keys):
-        for slot, mods, key in keys:
-            with self.subTest(slot=slot):
+        """Press and release the keys in groups. A scan finds them column by column, so each
+        report adds exactly one key and every key is checked on its own."""
+        waiting = sorted(keys)
+        while waiting:
+            group = []
+            for entry in list(waiting):
+                if len(group) < 6 and all(entry[0] // 6 != other[0] // 6 for other in group):
+                    group.append(entry)
+                    waiting.remove(entry)
+            before = len(self.kb.ep1_reports())
+            for slot, _, _ in group:
                 self.kb.matrix.press(*position(slot))
-                self.assertEqual(self.kb.scan_for_report()[-1], [mods, 0, key, 0, 0, 0, 0, 0])
+            self.kb.scan()
+            expected, mods, held = [], 0, []
+            for _, mod, key in group:
+                mods |= mod
+                held += [key] if key else []
+                expected.append((mods, sorted(held)))
+            seen = [(r[0], sorted(k for k in r[2:] if k)) for r in self.kb.ep1_reports()[before:]]
+            self.assertEqual(seen, expected)
+            for slot, _, _ in group:
                 self.kb.matrix.release(*position(slot))
-                self.assertEqual(self.kb.scan_for_report()[-1], [0] * 8)
+            self.kb.scan()
+            self.assertEqual(self.kb.ep1_reports()[-1], [0] * 8)
 
     def test_every_key(self):
         self.assertEqual(len(BASE), 65)          # 67 switches less Fn and the knob
@@ -61,20 +79,15 @@ class TestKeys(L65Test):
 
     def test_fn_layer(self):
         self.kb.matrix.press(*FN)
-        self.kb.brk(self.kb._a("user_matrix_read_rows"))
-        for _ in range(96):
-            self.kb.run()
-            self.kb.matrix.inject(self.kb)
-        self.kb.cmd("delete")
+        self.kb.scan()
         self.assertEqual(self.kb.ep1_reports(), [], "Fn itself sends nothing")
         self.check(FN_LAYER)
 
     def test_three_keys_in_one_column(self):
         for row in (2, 3, 4):                    # T, G, B
             self.kb.matrix.press(5, row)
-        for _ in range(3):
-            reports = self.kb.scan_for_report()
-        self.assertEqual(set(reports[-1][2:]) - {0}, {0x17, 0x0a, 0x05})
+        self.kb.scan()
+        self.assertEqual(set(self.kb.ep1_reports()[-1][2:]) - {0}, {0x17, 0x0a, 0x05})
 
 
 class TestKnob(L65Test):
@@ -105,11 +118,7 @@ class TestKnob(L65Test):
 
     def test_press_mutes(self):
         self.kb.matrix.press(*KNOB)
-        self.kb.brk(self.kb._a("user_matrix_read_rows"))
-        for _ in range(96):
-            self.kb.run()
-            self.kb.matrix.inject(self.kb)
-        self.kb.cmd("delete")
+        self.kb.scan()
         self.assertEqual(self.consumer(), [0xe2])
 
 
