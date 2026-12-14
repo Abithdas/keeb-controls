@@ -57,7 +57,7 @@ void rescue_jump_from_isr(void) __naked
 {
     // clang-format off
     __asm
-        clr     _EA
+        clr     IE.7
         mov     dptr, #00001$
         push    dpl
         push    dph
