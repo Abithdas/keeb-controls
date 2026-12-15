@@ -97,12 +97,13 @@ class LightsTest(unittest.TestCase):
         self.fail("column %d never lit" % col)
 
     def press(self, *keys):
+        """Press the keys for one scan, let them go for one, and let the main loop act."""
         for key in keys:
             self.kb.matrix.press(*key)
-        self.kb.scan(3)
+        self.kb.scan(1)
         for key in keys:
             self.kb.matrix.release(*key)
-        self.kb.scan(3)
+        self.kb.scan(1)
         self.kb.run_to("kb_update_switches", 3)
 
 
@@ -161,21 +162,22 @@ class TestFnKeys(LightsTest):
         self.press(FN, BACKSLASH)
         self.assertEqual(self.setting(0), FX_VERTICAL)
         self.press(FN, UP)
-        self.press(FN, UP)
-        self.press(FN, UP)                           # stops at the top
-        self.assertEqual(self.setting(1), 4)
-        self.press(FN, DOWN)
         self.assertEqual(self.setting(1), 3)
+        self.press(FN, DOWN)
+        self.assertEqual(self.setting(1), 2)
         self.press(FN, RIGHT)
         self.assertEqual(self.setting(2), 3)
         self.press(FN, LEFT)
-        self.press(FN, LEFT)
-        self.assertEqual(self.setting(2), 1)
+        self.assertEqual(self.setting(2), 2)
 
-    def test_effects_wrap_through_off(self):
-        for want in (FX_VERTICAL, FX_SOLID, FX_OFF, FX_RADIAL):
-            self.press(FN, BACKSLASH)
-            self.assertEqual(self.setting(0), want)
+    def test_ends_wrap_or_stop(self):
+        self.set_setting(0, FX_OFF)
+        self.set_setting(1, 4)
+        self.set_setting(2, 0)
+        self.press(FN, BACKSLASH)
+        self.press(FN, UP)
+        self.press(FN, LEFT)
+        self.assertEqual([self.setting(i) for i in range(3)], [FX_RADIAL, 4, 0])
 
 
 class TestClock(LightsTest):

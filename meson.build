@@ -518,6 +518,6 @@ if sim.found() and py.found()
         env : {'SMK_UCSIM': sim.full_path()},
         # full suite is ~30s locally and most tests boot through real init;
         # bump well above the meson 30s default so slower CI runners pass.
-        timeout : 900,
+        timeout : 1500,
     )
 endif

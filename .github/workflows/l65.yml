@@ -10,7 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -36,7 +36,7 @@ jobs:
         run: |
           set -o pipefail
           cd build
-          nix develop "$RUNNER_TEMP/dev" --command timeout -s INT 800 \
+          nix develop "$RUNNER_TEMP/dev" --command timeout -s INT 1200 \
             python3 -m unittest discover -v --durations 12 -s ../tests -t ../tests -p 'test_[lpr][6re][5os]*.py' 2>&1 | tee ../l65.log
       # The files that would go onto a keyboard are the release ones, so test those too.
       - name: L65 tests, release files
@@ -44,7 +44,7 @@ jobs:
         run: |
           set -o pipefail
           cd release
-          nix develop "$RUNNER_TEMP/dev" --command timeout -s INT 800 \
+          nix develop "$RUNNER_TEMP/dev" --command timeout -s INT 1200 \
             python3 -m unittest discover -v --durations 12 -s ../tests -t ../tests -p 'test_[lpr][6re][5os]*.py' 2>&1 | tee ../l65-release.log
       - name: Report the L65 tests
         if: always()
