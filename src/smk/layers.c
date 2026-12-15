@@ -8,7 +8,7 @@
 #include "usb.h"
 
 __xdata uint8_t layer_state;
-__xdata uint8_t default_layer;
+__xdata uint8_t base_layer;
 
 static __xdata uint16_t pressed_code[MATRIX_ROWS][MATRIX_COLS];
 
@@ -186,7 +186,7 @@ void layers_task(void)
 void layers_init(void)
 {
     layer_state   = 0;
-    default_layer = 0;
+    base_layer = 0;
     mp_pos        = MACRO_IDLE;
     for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
         for (uint8_t col = 0; col < MATRIX_COLS; col++) {
@@ -197,7 +197,7 @@ void layers_init(void)
 
 static uint8_t active_layers(void)
 {
-    return layer_state | (uint8_t)(1u << default_layer);
+    return layer_state | (uint8_t)(1u << base_layer);
 }
 
 uint16_t layers_lookup(uint8_t row, uint8_t col)
@@ -281,7 +281,7 @@ void layers_code(uint16_t code, bool pressed)
     }
     if (IS_QK_DEF_LAYER(code)) {
         if (pressed && (code & 0x1F) < DK_LAYERS) {
-            default_layer = (uint8_t)(code & 0x1F);
+            base_layer = (uint8_t)(code & 0x1F);
         }
         return;
     }

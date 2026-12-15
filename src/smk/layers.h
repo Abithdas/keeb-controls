@@ -12,7 +12,7 @@
  * QK_MACRO_0..15 and QK_BOOT work too.
  */
 extern __xdata uint8_t layer_state;   /* bit n: layer n is on */
-extern __xdata uint8_t default_layer; /* the base layer */
+extern __xdata uint8_t base_layer; /* the base layer */
 
 void layers_init(void);
 void layers_task(void); /* plays macros */
