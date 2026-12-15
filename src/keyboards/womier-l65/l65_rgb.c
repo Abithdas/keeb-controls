@@ -6,7 +6,7 @@
  * DUTY2 for every position, worked out when the position is painted, so loading a
  * column in the timer interrupt is copying only. Channel = row * 3 + colour.
  */
-static __xdata uint16_t duty[L65_RGB_COLS][L65_RGB_CHANNELS];
+__xdata uint16_t l65_rgb_duty[L65_RGB_COLS][L65_RGB_CHANNELS]; /* not static: the tests read it in release builds too */
 
 /* Value 255 would end 17 counts past the period on the highest phases; stop at the period. */
 static uint16_t to_duty(uint8_t channel, uint8_t value)
@@ -68,7 +68,7 @@ void l65_rgb_clear(void)
 {
     for (uint8_t col = 0; col < L65_RGB_COLS; col++) {
         for (uint8_t ch = 0; ch < L65_RGB_CHANNELS; ch++) {
-            duty[col][ch] = L65_RGB_PHASE(ch);
+            l65_rgb_duty[col][ch] = L65_RGB_PHASE(ch);
         }
     }
 }
@@ -80,9 +80,9 @@ void l65_rgb_set(uint8_t row, uint8_t col, uint8_t red, uint8_t green, uint8_t b
     }
     const uint8_t ch = (uint8_t)(row * 3);
 
-    duty[col][ch]     = to_duty(ch, red);
-    duty[col][ch + 1] = to_duty((uint8_t)(ch + 1), green);
-    duty[col][ch + 2] = to_duty((uint8_t)(ch + 2), blue);
+    l65_rgb_duty[col][ch]     = to_duty(ch, red);
+    l65_rgb_duty[col][ch + 1] = to_duty((uint8_t)(ch + 1), green);
+    l65_rgb_duty[col][ch + 2] = to_duty((uint8_t)(ch + 2), blue);
 }
 
 /* The original's order: PWM20-25, PWM10-15, PWM03-05, PWM00-02, then PWM30-32. */
@@ -91,7 +91,7 @@ void l65_rgb_load_column(uint8_t col)
     if (col >= L65_RGB_COLS) {
         return;
     }
-    const __xdata uint16_t *const d = duty[col];
+    const __xdata uint16_t *const d = l65_rgb_duty[col];
 
     SET_PWM_DUTY_2(PWM20, d[0]);
     SET_PWM_DUTY_2(PWM21, d[1]);

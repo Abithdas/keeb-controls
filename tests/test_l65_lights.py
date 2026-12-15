@@ -166,7 +166,7 @@ class TestEdgeLight(LightsTest):
         self.set_setting(0, FX_SOLID)
         self.set_setting(self.EDGE_MODE, mode)
         self.steps(2 * 7 * 16 + 1)                   # every position painted after the change
-        table = self.kb.get_xram(self.kb._xdata_static("l65_rgb", "duty"), 16 * CHANNELS * 2)
+        table = self.kb.get_xram(self.kb._a("l65_rgb_duty"), 16 * CHANNELS * 2)
         lit = set()
         for col in range(16):
             values = [table[(col * CHANNELS + ch) * 2] | table[(col * CHANNELS + ch) * 2 + 1] << 8
