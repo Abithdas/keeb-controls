@@ -34,7 +34,7 @@ struct Board {
     commands: Option<&'static [u8]>, // the only first bytes the page may send
 }
 
-const BOARDS: [Board; 2] = [
+const BOARDS: [Board; 3] = [
     Board { vendor: 0x35ae, product: 0x02a4, usage_page: 0xff00, usage: 2, report: 0, size: 64, commands: None },
     // Womier receiver: key layers, key colours, macros, settings, colour table, their reads, and the battery level.
     Board {
@@ -45,6 +45,17 @@ const BOARDS: [Board; 2] = [
         report: 0x13,
         size: 19,
         commands: Some(&[0x01, 0x02, 0x03, 0x04, 0x09, 0x41, 0x42, 0x43, 0x44, 0x49, 0x4a]),
+    },
+    // Womier L65 with the open firmware, on VIA's channel: only its protocol version and the light values
+    // (get, set, save). Never the bootloader jump (0x0B), a reset (0x0A) or key map writes.
+    Board {
+        vendor: 0x258a,
+        product: 0x010c,
+        usage_page: 0xff60,
+        usage: 0x61,
+        report: 0,
+        size: 32,
+        commands: Some(&[0x01, 0x07, 0x08, 0x09]),
     },
 ];
 
@@ -59,7 +70,7 @@ const CLOSED: u8 = 1;
 const LOST: u8 = 2;
 
 #[derive(Default)]
-struct Links([Mutex<Option<mpsc::Sender<Msg>>>; 2]);
+struct Links([Mutex<Option<mpsc::Sender<Msg>>>; 3]);
 
 fn board(n: usize) -> Result<&'static Board, String> {
     BOARDS.get(n).ok_or_else(|| "Unknown keyboard".to_string())
@@ -280,6 +291,19 @@ mod tests {
         }
         for bad in [0x00, 0x01, 0x02, 0x07, 0x88, 0x0b, 0x75, 0x5a, 0xaa, 0xff] {
             assert!(!womier_command_allowed(bad));
+        }
+    }
+
+    #[test]
+    fn the_open_firmware_gets_only_light_commands() {
+        let allowed = BOARDS[2].commands.unwrap();
+        assert_eq!((BOARDS[2].usage_page, BOARDS[2].usage, BOARDS[2].size), (0xff60, 0x61, 32));
+        for ok in [0x01, 0x07, 0x08, 0x09] {
+            assert!(allowed.contains(&ok));
+        }
+        // bootloader jump, reset, key map, macro and buffer writes
+        for bad in [0x0b, 0x0a, 0x05, 0x0f, 0x13, 0x15, 0x02, 0x03, 0x00, 0xff] {
+            assert!(!allowed.contains(&bad));
         }
     }
 

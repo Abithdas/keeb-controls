@@ -2,6 +2,7 @@
 // Every write is read back and compared.
 import { VENDOR, PRODUCT, REPORT_ID, BLOCKS, readRequest, writeRequest, parseReply, liveFrame, liveStop } from './protocol.js';
 import { RECEIVER_VENDOR, RECEIVER_PRODUCT, RECEIVER_REPORT, createWirelessLink } from './wireless.js';
+import { VIA_FILTER, isOpenFirmware } from './via.js';
 
 const BLOCK_NAMES = { config: 'settings', layer: 'keys', perkey: 'painted keys', palette: 'effect colours', macro: 'macros' };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -17,16 +18,18 @@ export const isReceiver = d => d.vendorId === RECEIVER_VENDOR && d.productId ===
 const FILTERS = [
   { vendorId: VENDOR, productId: PRODUCT, usagePage: 0xff00, usage: 1 },
   { vendorId: RECEIVER_VENDOR, productId: RECEIVER_PRODUCT, usagePage: 0xff02, usage: 2 },
+  VIA_FILTER, // the open firmware
 ];
 
 // ask: false uses only a keyboard the browser already approved, so there is no picker. Returns null when there is none.
 // What the user picked wins; otherwise the cable, because the receiver can be plugged in without the keyboard using it.
+// A keyboard with the open firmware has no stock settings channel and is opened on VIA's instead.
 export async function openWomier(hid, { ask }) {
   const picked = ask ? await hid.requestDevice({ filters: FILTERS }) : [];
-  const device = picked.find(isCable) ?? picked.find(isReceiver);
+  const device = picked.find(isCable) ?? picked.find(isOpenFirmware) ?? picked.find(isReceiver);
   if (picked.length && !device) throw new Error('That keyboard does not offer its settings channel');
   const known = device || ask ? [] : await hid.getDevices();
-  const chosen = device ?? known.find(isCable) ?? known.find(isReceiver);
+  const chosen = device ?? known.find(isCable) ?? known.find(isOpenFirmware) ?? known.find(isReceiver);
   if (!chosen) return null;
   if (!chosen.opened) await chosen.open();
   return chosen;

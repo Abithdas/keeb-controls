@@ -1,5 +1,7 @@
 import { ask, saveFile } from '../platform.js';
 import { openWomier, createWomier, isReceiver } from './device.js';
+import { isOpenFirmware } from './via.js';
+import { createOpenFirmwarePanel } from './open-firmware-ui.js';
 import { readState, createWomierController, createBackup, parseBackup, withBackup, editConfig, loadProfiles, saveProfile, deleteProfile, importProfiles, withProfile, toProfile } from './app.js';
 import { EFFECTS, PER_KEY_EFFECT, MULTICOLOUR, COLOUR_SLOTS, SIDE_MODES, SIDE_COLOURS, SIDE_SOLID, SIDE_OFF, LAYER_NAMES, decodeConfig, keyColour, setKeyColour, paletteColour, setPaletteColour, factoryLighting } from './protocol.js';
 import { KEYS, FN_SLOT, FACTORY_LAYERS } from './keyboard.js';
@@ -38,7 +40,11 @@ let target = null; // the key being changed on the Keys page
 
 const menu = createMenu(() => { tab = menu.tab; render(); });
 tab = menu.tab;
-const status = connectionStatus({ connected: () => controller && (keyboard.wireless ? 'Connected over 2.4G' : 'Connected by cable'), saving: () => controller.saving });
+const openPanel = createOpenFirmwarePanel({ $, run, onChange: () => render() });
+const status = connectionStatus({
+  connected: () => (openPanel.active ? 'Open firmware, by cable' : controller && (keyboard.wireless ? 'Connected over 2.4G' : 'Connected by cable')),
+  saving: () => controller?.saving,
+});
 // What the page shows: edits are in it at once, before the keyboard has saved them.
 const shown = () => controller?.shown ?? history;
 const views = createViews($('lighting-panel'), () => render());
@@ -432,6 +438,14 @@ async function connect(ask) {
       if (ask && !controller) toast('No keyboard was picked. It is listed as “Gaming Keyboard” by cable and “2.4G Wireless Receiver” over 2.4G.', { warn: true });
       return;
     }
+    if (isOpenFirmware(raw)) {
+      if (controller) extrasTab.disconnected();
+      controller = keyboard = null;
+      device = raw;
+      await openPanel.connect(raw);
+      return;
+    }
+    if (openPanel.active) openPanel.disconnected();
     await extrasTab.beforeReconnect();
     status.say('Reading the keyboard…');
     const womier = createWomier(raw);
@@ -465,6 +479,12 @@ if (navigator.hid) {
   });
   navigator.hid.addEventListener('disconnect', event => {
     if (event.device !== device) return;
+    if (openPanel.active) {
+      device = null;
+      openPanel.disconnected();
+      toast('Keyboard disconnected.', { warn: true });
+      return;
+    }
     extrasTab.disconnected();
     controller = device = keyboard = null;
     toast('Keyboard disconnected.', { warn: true });

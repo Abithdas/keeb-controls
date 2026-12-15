@@ -14,6 +14,8 @@
   });
   const rogue = packets(0, { vendorId: 0x35ae, productId: 0x02a4, collections: [{ usagePage: 0xff00, usage: 2 }] });
   const receiver = packets(1, { vendorId: 0x3554, productId: 0xfa09, collections: [{ usagePage: 0xff02, usage: 2, outputReports: [{ reportId: 0x13 }] }] });
+  // The Womier L65 with the open firmware: VIA's channel, 32-byte reports without an ID.
+  const openFirmware = packets(2, { vendorId: 0x258a, productId: 0x010c, collections: [{ usagePage: 0xff60, usage: 0x61 }] });
   const womier = {
     vendorId: 0x258a, productId: 0x010c, collections: [{ usagePage: 0xff00, usage: 1, featureReports: [{ reportId: 6 }] }],
     opened: false,
@@ -25,6 +27,7 @@
   const keyboards = [
     { raw: rogue, command: 'hid_present', n: 0, seen: false },
     { raw: womier, command: 'womier_present', seen: false }, // the cable comes before the receiver, so it is the one picked
+    { raw: openFirmware, command: 'hid_present', n: 2, seen: false },
     { raw: receiver, command: 'hid_present', n: 1, seen: false },
   ];
   const present = k => invoke(k.command, { n: k.n }).catch(() => false);

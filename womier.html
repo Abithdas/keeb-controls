@@ -57,6 +57,20 @@
   <p class="note">Your keyboard is backed up before anything changes, and every change can be undone.</p>
 </section>
 
+<section id="open-firmware" hidden>
+  <h2>Lighting</h2>
+  <p class="note">This keyboard runs the open firmware, so only its lights can be changed here. Change keys, the knob and macros in VIA.</p>
+  <div class="group">
+    <label class="prop"><span>Effect</span><select id="open-effect" disabled></select></label>
+    <p id="open-off-note" class="note" hidden>The lights are off.</p>
+    <label class="prop"><span>Brightness</span><span class="range"><input id="open-brightness" type="range" min="0" max="4" disabled><output></output></span></label>
+    <label class="prop"><span>Speed</span><span class="range"><input id="open-speed" type="range" min="0" max="4" disabled><output></output></span></label>
+    <label class="prop"><span>Edge light</span><select id="open-edge" disabled></select></label>
+    <p class="note">“Sides only” keeps the edge LEDs on the two outer columns. Which LEDs those are is not checked on a real keyboard yet.</p>
+  </div>
+  <p class="note">Changes are saved on the keyboard about a second after the last one.</p>
+</section>
+
 <main id="lighting-panel" data-panel="lighting" role="tabpanel" aria-labelledby="tab-lighting" hidden>
   <div class="view split wide-first" id="view-effect" data-view="Effect">
     <section class="group">
