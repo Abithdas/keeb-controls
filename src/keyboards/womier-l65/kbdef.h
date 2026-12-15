@@ -9,7 +9,7 @@
  * Womier L65: SH68F90A, 258A:010C, 67 keys and a knob.
  * Where each pin was found is in docs/keyboards/womier-l65.md.
  *
- * No lights yet. Nothing here has run on a real keyboard.
+ * Nothing here has run on a real keyboard.
  */
 #define USB_MANUFACTURER "SMK"
 #define USB_PRODUCT      "Womier L65 SMK"
@@ -39,18 +39,26 @@
 #define RESCUE_B_COL  5
 #define RESCUE_B_ROW  4
 
-/* The factory's Fn + Q, W, E and R */
+/* The factory's Fn + Q, W, E and R, then the light keys */
 enum custom_keycodes {
     LNK_BT1 = SAFE_RANGE,
     LNK_BT2,
     LNK_BT3,
     LNK_24G,
+    FX_NEXT,
+    BRI_UP,
+    BRI_DN,
+    SPD_UP,
+    SPD_DN,
 };
+
+/* One key scan, then one light step per column. See layouts/default/indicators.c. */
+#define LED_SUBFRAMES_PER_SCAN MATRIX_COLS
 
 /* Keys down in a column, bit N = row N. Refreshed by every scan. */
 uint8_t user_matrix_pressed(uint8_t col);
 
-/* Called from the timer interrupt, about every 500 us. */
+/* Called from the timer interrupt, every 500 us on average. */
 void l65_tick(void);
 
 /* Free-running count of l65_tick() calls. */

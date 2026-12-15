@@ -32,7 +32,7 @@ parts = [
     ['aula-f75-probe', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'led_rows': '6', 'led_cols': '15', 'led_cx2': '14', 'led_cy2': '5' }],
 
     # Womier L65: same platform as the AULA F75, 16 columns. See docs/keyboards/womier-l65.md.
-    ['womier-l65', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'wireless': 'euart0', 'rescue_key': true, 'sleep_request': true, 'led_rows': '6', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '5' }],
+    ['womier-l65', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'wireless': 'euart0', 'rescue_key': true, 'sleep_request': true, 'led_rows': '7', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '6' }],
     # Bring-up probe for the L65: USB and the ways back to the bootloader, nothing else.
     ['womier-l65-probe', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'rescue_key': true, 'led_rows': '6', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '5' }],
 
@@ -186,6 +186,7 @@ possible_src_keyboard = [
     'l65_encoder.c',
     'l65_power.c',
     'l65_rf.c',
+    'l65_rgb.c',
 ]
 
 possible_src_layout = [

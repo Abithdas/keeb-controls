@@ -34,13 +34,14 @@ const uint16_t keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     ),
 
     /* The factory Fn keys that are plain keys. Fn + Q, W, E pick a Bluetooth device; held for three
-       seconds they pair, as Fn + R does for 2.4G. Lighting shortcuts follow with the lights. */
+       seconds they pair, as Fn + R does for 2.4G. Fn + \ changes the light effect (the last one is
+       off), Fn + Up and Down set the brightness, Fn + Left and Right the speed. */
     [1] = LAYOUT_L65(
         KC_GRV,  KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  _______,          _______,
-        _______, LNK_BT1, LNK_BT2, LNK_BT3, LNK_24G, _______, _______, _______, _______, _______, _______, _______, _______, _______,          _______,
+        _______, LNK_BT1, LNK_BT2, LNK_BT3, LNK_24G, _______, _______, _______, _______, _______, _______, _______, _______, FX_NEXT,          _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, KC_PSCR, KC_SCRL, KC_PAUS,          _______,          _______,
-        _______, _______, _______, _______, _______, _______, _______, _______, KC_INS,  KC_HOME, KC_END,                    _______, _______, _______,
-        _______, _______, _______,                            _______,                   _______, _______,                   _______, _______, _______
+        _______, _______, _______, _______, _______, _______, _______, _______, KC_INS,  KC_HOME, KC_END,                    _______, BRI_UP,  _______,
+        _______, _______, _______,                            _______,                   _______, _______,                   SPD_DN,  BRI_DN,  SPD_UP
     ),
 };
 

@@ -1,32 +1,241 @@
 #include "kbdef.h"
 #include "indicators.h"
+#include "settings.h"
+#include "tick.h"
+#include "led_effect.h"
+#include "user_matrix.h"
+#include "l65_rgb.h"
 
-#define STEPS_PER_FRAME 57
-static __xdata uint8_t frame_steps;
+#include LED_GEOMETRY_HEADER
+_Static_assert(LED_GEOMETRY_ROWS == L65_RGB_ROWS && LED_GEOMETRY_COLS == L65_RGB_COLS,
+               "the light geometry in meson.build does not match l65_rgb.h");
 
-/* No lights yet. The timer still calls in here, which the knob and the rescue keys use. */
-void indicators_init(void) {}
-void indicators_start(void) {}
-void indicators_render(void) {}
+/*
+ * The timer runs one key scan, then 16 light steps of 400 us, one column each.
+ * Each step lights its column and paints one position of the effect, so the
+ * whole effect is repainted every 112 steps, about 21 times a second.
+ */
+
+/* Effects: the shared ones, in their order, then off. */
+#define EFFECT_DEFAULT FX_HORIZONTAL
+
+#define LEVELS 5
+static const __code uint8_t gain[LEVELS]   = {51, 102, 153, 204, 255};
+static const __code uint8_t speeds[LEVELS] = {1, 2, 4, 8, 16};
+#define BRIGHTNESS_DEFAULT 2
+#define SPEED_DEFAULT      2
+
+/* Caps Lock lights its own key in white: row 3, column 0 of the key matrix. */
+#define HID_LED_CAPS_LOCK (1u << 1)
+#define CAPS_ROW          3
+#define CAPS_COL          0
+#define CAPS_LEVEL        200
+
+/*
+ * Time for l65_tick(), which counts half milliseconds. A light step is 400 us; the
+ * key scan between rounds is a guess, about 450 us (16 columns, two 10 us waits
+ * each). Counted in 50 us units.
+ */
+#define STEP_UNITS 8
+#define SCAN_UNITS 9
+#define TICK_UNITS 10
+
+/* sleep.c counts 21000 of these without a key: 57 half milliseconds, so ten minutes. */
+#define TICKS_PER_FRAME 57
+
+static __xdata uint8_t led_col;
+static __xdata uint8_t paint_row;
+static __xdata uint8_t paint_col;
+static __xdata uint8_t phase;
+static __xdata uint8_t time_units;
+static __xdata uint8_t frame_ticks;
+
+/* --------------------------------------------------------------- output */
+
+void indicators_pwm_enable(void)
+{
+    l65_rgb_banks_on();
+}
+
+void indicators_pwm_disable(void)
+{
+    l65_rgb_banks_off();
+    user_matrix_cols_deselect_all();
+}
+
+/*
+ * Saving the settings erases a flash page with interrupts off for about 5 ms. The
+ * column that was on would stay on for all of it, twelve times its usual share.
+ */
+void settings_save_pre(void)
+{
+    tick_pause();
+    indicators_pwm_disable();
+}
+
+void settings_save_post(void)
+{
+    indicators_pwm_enable();
+    tick_resume();
+}
+
+/* ------------------------------------------------------------- painting */
+
+static void paint_one(bool caps_on)
+{
+    uint8_t rgb[3];
+
+    if (caps_on && paint_row == CAPS_ROW && paint_col == CAPS_COL) {
+        l65_rgb_set(paint_row, paint_col, CAPS_LEVEL, CAPS_LEVEL, CAPS_LEVEL);
+    } else if (led_effect_rgb((led_effect_t)user_settings.led_effect, paint_row, paint_col, phase,
+                              gain[user_settings.led_brightness], rgb)) {
+        l65_rgb_set(paint_row, paint_col, rgb[0], rgb[1], rgb[2]);
+    } else {
+        l65_rgb_set(paint_row, paint_col, 0, 0, 0);
+    }
+
+    if (++paint_col < L65_RGB_COLS) {
+        return;
+    }
+    paint_col = 0;
+    if (++paint_row < L65_RGB_ROWS) {
+        return;
+    }
+    paint_row = 0;
+    phase     = (uint8_t)(phase + speeds[user_settings.led_speed]);
+}
+
+/* Returns true once a frame, for sleep.c. */
+static bool keep_time(void)
+{
+    bool frame = false;
+
+    time_units = (uint8_t)(time_units + STEP_UNITS);
+    if (led_col == 0) {
+        time_units = (uint8_t)(time_units + SCAN_UNITS); /* a key scan ran before this step */
+    }
+    while (time_units >= TICK_UNITS) {
+        time_units = (uint8_t)(time_units - TICK_UNITS);
+        l65_tick();
+        if (++frame_ticks >= TICKS_PER_FRAME) {
+            frame_ticks = 0;
+            frame       = true;
+        }
+    }
+    return frame;
+}
+
 void indicators_pre_update(void)
 {
-    l65_tick();
+    indicators_pwm_disable();
 }
-void indicators_post_update(void) {}
-void indicators_pwm_enable(void) {}
-void indicators_pwm_disable(void) {}
-void indicators_apply_defaults(void) {}
-void indicators_validate_settings(void) {}
 
 bool indicators_update_step(keyboard_state_t *keyboard, uint8_t current_step)
 {
-    (void)keyboard;
     (void)current_step;
 
-    /* sleep.c counts 21000 of these frames without a key: about ten minutes. */
-    if (++frame_steps < STEPS_PER_FRAME) {
-        return false;
+    const bool caps_on = (keyboard->led_state & HID_LED_CAPS_LOCK) != 0;
+    const bool frame   = keep_time();
+
+    if (caps_on || user_settings.led_effect < FX_OFF) {
+        paint_one(caps_on);
+
+        /* Values in while the banks are off, then the column, then the banks. */
+        l65_rgb_load_column(led_col);
+        user_matrix_col_select(led_col);
+        indicators_pwm_enable();
     }
-    frame_steps = 0;
-    return true;
+
+    if (++led_col >= L65_RGB_COLS) {
+        led_col = 0;
+    }
+    return frame;
+}
+
+void indicators_post_update(void) {}
+void indicators_render(void) {}
+
+/* ------------------------------------------------------------- settings */
+
+void indicators_init(void)
+{
+    led_col     = 0;
+    paint_row   = 0;
+    paint_col   = 0;
+    phase       = 0;
+    time_units  = 0;
+    frame_ticks = 0;
+    l65_rgb_init();
+}
+
+void indicators_start(void)
+{
+    indicators_validate_settings();
+}
+
+void indicators_apply_defaults(void)
+{
+    user_settings.led_effect     = EFFECT_DEFAULT;
+    user_settings.led_brightness = BRIGHTNESS_DEFAULT;
+    user_settings.led_speed      = SPEED_DEFAULT;
+}
+
+void indicators_validate_settings(void)
+{
+    if (user_settings.led_effect > FX_OFF) {
+        user_settings.led_effect = EFFECT_DEFAULT;
+    }
+    if (user_settings.led_brightness >= LEVELS) {
+        user_settings.led_brightness = BRIGHTNESS_DEFAULT;
+    }
+    if (user_settings.led_speed >= LEVELS) {
+        user_settings.led_speed = SPEED_DEFAULT;
+    }
+}
+
+/* ------------------------------------------------------------- Fn keys */
+
+void indicators_next_effect(void)
+{
+    if (++user_settings.led_effect > FX_OFF) {
+        user_settings.led_effect = 0;
+    }
+    l65_rgb_clear();
+    settings_mark_dirty();
+}
+
+static void step_level(uint8_t *level, bool up)
+{
+    if (up) {
+        if (*level + 1u >= LEVELS) {
+            return;
+        }
+        (*level)++;
+    } else {
+        if (*level == 0) {
+            return;
+        }
+        (*level)--;
+    }
+    settings_mark_dirty();
+}
+
+void indicators_brightness_up(void)
+{
+    step_level(&user_settings.led_brightness, true);
+}
+
+void indicators_brightness_down(void)
+{
+    step_level(&user_settings.led_brightness, false);
+}
+
+void indicators_speed_up(void)
+{
+    step_level(&user_settings.led_speed, true);
+}
+
+void indicators_speed_down(void)
+{
+    step_level(&user_settings.led_speed, false);
 }

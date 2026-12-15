@@ -48,6 +48,12 @@ void kb_update(void)
     }
 }
 
+extern void indicators_next_effect(void);
+extern void indicators_brightness_up(void);
+extern void indicators_brightness_down(void);
+extern void indicators_speed_up(void);
+extern void indicators_speed_down(void);
+
 bool kb_process_record(uint16_t keycode, bool key_pressed)
 {
     rf_note_activity();
@@ -64,6 +70,21 @@ bool kb_process_record(uint16_t keycode, bool key_pressed)
             return false;
         case LNK_24G:
             rf_link_key(RF_KEY_24G, key_pressed);
+            return false;
+        case FX_NEXT:
+            if (key_pressed) indicators_next_effect();
+            return false;
+        case BRI_UP:
+            if (key_pressed) indicators_brightness_up();
+            return false;
+        case BRI_DN:
+            if (key_pressed) indicators_brightness_down();
+            return false;
+        case SPD_UP:
+            if (key_pressed) indicators_speed_up();
+            return false;
+        case SPD_DN:
+            if (key_pressed) indicators_speed_down();
             return false;
         default:
             return true;

@@ -69,6 +69,25 @@ is repeated three times, as the original does.
 
 The knob and the mode switch do not wake it; nor do they on the original.
 
+## Lights
+
+Read from the original firmware; the same scheme as the AULA F75.
+
+- The 16 key columns also select the light columns, one at a time.
+- 21 PWM outputs set the colours of the column that is on: rows 0–5 on PWM0, PWM1 and PWM2 (18 channels, as on the F75), and a seventh row on PWM30–PWM32. The original drives that seventh row too. Its pins are probably P7.5–P7.7, the three outputs with no other use, and where its LEDs sit is not known.
+- Period 0x04B0. DUTY1 = 0xB4 + channel (channel = row × 3 + colour), set once. DUTY2 = DUTY1 + value × 4, stopped at the period. Bank control 0x89.
+- The original switches columns from its PWM interrupt in 20 slots: the 16 columns, then 4 empty ones.
+
+This firmware runs one key scan, then 16 light steps of 400 µs, one column each, with the lights off during the scan. Each step paints one position of the effect.
+
+| Keys | Does |
+|---|---|
+| Fn + \ | Next effect: radial, horizontal wave, vertical wave, white, off |
+| Fn + Up / Down | Brightness, five levels |
+| Fn + Right / Left | Speed, five levels |
+
+Caps Lock lights its own key white, even with the lights off. Effect, brightness and speed are saved. The factory's own light keys and effects are not copied.
+
 ## Ways to the bootloader
 
 1. A request over USB, as on every SMK board.
@@ -81,6 +100,6 @@ The knob and the mode switch do not wake it; nor do they on the original.
 | Board | What it does |
 |---|---|
 | `womier-l65-probe` | USB and ways 1 and 2 to the bootloader. Configures no pin. Does not type. |
-| `womier-l65` | Typing and knob by cable, 2.4G and Bluetooth; sleep. No lights yet. |
+| `womier-l65` | Typing and knob by cable, 2.4G and Bluetooth; sleep; lights. |
 
 The probe does not sleep, so do not leave it running on the battery.
