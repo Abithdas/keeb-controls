@@ -47,6 +47,9 @@ const uint16_t keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 // clang-format on
 
+/* VIA starts from these layers; the two it has beyond them start transparent. */
+const uint8_t keymap_layer_count = sizeof(keymaps) / sizeof(keymaps[0]);
+
 bool layout_process_record(uint16_t keycode, bool key_pressed)
 {
     (void)keycode;

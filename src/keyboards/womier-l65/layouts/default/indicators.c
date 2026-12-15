@@ -239,3 +239,52 @@ void indicators_speed_down(void)
 {
     step_level(&user_settings.led_speed, false);
 }
+
+/* ----------------------------------------------------------------- VIA */
+
+#ifdef VIA_ENABLE
+#    include "via.h"
+
+/* VIA's light menu: brightness and speed 0-4, effect 0-4 with 4 = off (via/womier-l65.json). */
+uint8_t via_light_get(uint8_t id)
+{
+    switch (id) {
+        case id_light_brightness:
+            return user_settings.led_brightness;
+        case id_light_effect:
+            return user_settings.led_effect;
+        default:
+            return user_settings.led_speed;
+    }
+}
+
+bool via_light_set(uint8_t id, uint8_t value)
+{
+    switch (id) {
+        case id_light_brightness:
+            user_settings.led_brightness = value < LEVELS ? value : LEVELS - 1;
+            return true;
+        case id_light_effect:
+            user_settings.led_effect = value <= FX_OFF ? value : FX_OFF;
+            l65_rgb_clear();
+            return true;
+        case id_light_speed:
+            user_settings.led_speed = value < LEVELS ? value : LEVELS - 1;
+            return true;
+        default:
+            return false;
+    }
+}
+
+void via_light_save(void)
+{
+    settings_mark_dirty();
+}
+
+void via_light_reset(void)
+{
+    indicators_apply_defaults();
+    l65_rgb_clear();
+    settings_mark_dirty();
+}
+#endif

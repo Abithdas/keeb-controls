@@ -29,6 +29,17 @@ void usb_irq_dispatch(void);
 
 extern __bit usb_suspended;
 
+#ifdef VIA_ENABLE
+// Raw HID for VIA: the PC's last 32-byte report, owned by the main loop while usb_raw_ready is set.
+extern __xdata uint8_t usb_raw_buf[RAW_REPORT_SIZE];
+extern volatile __bit  usb_raw_ready;
+
+bool usb_raw_send(const __xdata uint8_t *data);
+
+// The next usb_task() enters the bootloader, as the bootloader report does.
+void usb_request_isp(void);
+#endif
+
 #if DEBUG == 1
 bool usb_console_ready(void);
 void usb_console_send(const __xdata uint8_t *data, uint8_t len);

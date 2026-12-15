@@ -1,6 +1,12 @@
 #include "kbdef.h"
 #include "l65_encoder.h"
 #include "host.h"
+#ifdef VIA_ENABLE
+#    include "layers.h"
+
+/* The code the knob sent, so that its release matches even if the layer changed. */
+static __xdata uint16_t knob_code;
+#endif
 
 #define USAGE_VOLUME_UP   0x00E9
 #define USAGE_VOLUME_DOWN 0x00EA
@@ -55,7 +61,11 @@ void l65_encoder_task(void)
 
     if (release_due) {
         release_due = 0;
+#ifdef VIA_ENABLE
+        layers_code(knob_code, false);
+#else
         host_consumer_send(0);
+#endif
         return;
     }
     if (hold != 0) {
@@ -74,6 +84,11 @@ void l65_encoder_task(void)
     if (step == 0) {
         return;
     }
+#ifdef VIA_ENABLE
+    knob_code = layers_encoder_lookup(step > 0);
+    layers_code(knob_code, true);
+#else
     host_consumer_send(step > 0 ? USAGE_VOLUME_UP : USAGE_VOLUME_DOWN);
+#endif
     hold = KNOB_HOLD;
 }

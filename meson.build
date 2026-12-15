@@ -32,7 +32,7 @@ parts = [
     ['aula-f75-probe', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'led_rows': '6', 'led_cols': '15', 'led_cx2': '14', 'led_cy2': '5' }],
 
     # Womier L65: same platform as the AULA F75, 16 columns. See docs/keyboards/womier-l65.md.
-    ['womier-l65', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'wireless': 'euart0', 'rescue_key': true, 'sleep_request': true, 'led_rows': '7', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '6' }],
+    ['womier-l65', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'wireless': 'euart0', 'rescue_key': true, 'sleep_request': true, 'via': true, 'led_rows': '7', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '6' }],
     # Bring-up probe for the L65: USB and the ways back to the bootloader, nothing else.
     ['womier-l65-probe', 'sh68f90', ['default'], { 'vendor_id': '0x258a', 'product_id': '0x010c', 'rescue_key': true, 'led_rows': '6', 'led_cols': '16', 'led_cx2': '15', 'led_cy2': '5' }],
 
@@ -322,8 +322,14 @@ foreach part : parts
 
         if spec['settings_store'] == 'flash'
             settings_addr = marker_addr - spec['sector_size']
+            # VIA keeps its key map in two 1 KB slots just below the settings sector.
+            code_end = settings_addr
+            if options.get('via', false)
+                code_end = settings_addr - 2048
+                platform_cc_args += '-DFLASH_KM_ADDR=@0@u'.format(code_end)
+            endif
             platform_cc_args += [
-                '--code-size', '@0@'.format(settings_addr),
+                '--code-size', '@0@'.format(code_end),
                 '-DFLASH_CFG_ADDR=@0@u'.format(settings_addr),
                 '-DFLASH_CFG_SIZE=@0@u'.format(spec['sector_size']),
                 '-DFLASH_MARKER_ADDR=@0@u'.format(marker_addr),
@@ -369,6 +375,15 @@ foreach part : parts
         # ne pas gonfler le blob NVM des autres (sh68f881 : 252 o).
         if options.get('macro_store', false)
             cc_args += '-DMACRO_STORE_ENABLE=1'
+        endif
+
+        # VIA: raw HID on interface 0, a key map stored in flash, layers and macros.
+        if options.get('via', false)
+            if platform != 'sh68f90'
+                error('@0@: via is only implemented for sh68f90'.format(keyboard))
+            endif
+            src_main += ['src/smk/via.c', 'src/smk/dynamic_keymap.c', 'src/smk/layers.c', 'src/platform/sh68f90/kmstore.c']
+            cc_args += '-DVIA_ENABLE=1'
         endif
 
         # Esc held at start-up enters the bootloader. The pins are the L65's, which both L65 boards share.

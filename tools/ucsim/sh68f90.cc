@@ -272,7 +272,7 @@ class cl_sh68f90_sie : public cl_hw
         {
             t_mem n = cell_iep2cnt ? cell_iep2cnt->get() : 0;
             fprintf(stderr, "[SIE] EP2 IN %u bytes:", (unsigned)n);
-            for (t_mem i = 0; i < n && i < 24; i++)
+            for (t_mem i = 0; i < n && i < 64; i++) // VIA's raw reports are 32 bytes
                 fprintf(stderr, " %02x", (unsigned)(xram->get(0x1180 + i) & 0xff));
             fprintf(stderr, "\n");
             *val &= ~0x04; // host consumed the report -> clear ready

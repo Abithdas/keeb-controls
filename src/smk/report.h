@@ -14,9 +14,12 @@
 
 #define CONSOLE_REPORT_SIZE 32
 
+#define RAW_REPORT_SIZE 32 // VIA
+
 enum report_id {
     REPORT_ID_SYSTEM   = 1,
     REPORT_ID_CONSUMER = 2,
+    REPORT_ID_KEYBOARD = 3, // VIA boards only: the keyboard shares its interface
     REPORT_ID_ISP      = 5,
     REPORT_ID_NKRO     = 6,
     REPORT_ID_CONSOLE  = 7,

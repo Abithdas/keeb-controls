@@ -25,6 +25,11 @@
 #ifdef RESCUE_KEY_ENABLED
 #    include "rescue.h"
 #endif
+#ifdef VIA_ENABLE
+#    include "via.h"
+#    include "dynamic_keymap.h"
+#    include "layers.h"
+#endif
 void init(void)
 {
     ldo_init();
@@ -87,6 +92,10 @@ void main(void)
 #endif
 
     restore_settings();
+#ifdef VIA_ENABLE
+    dk_init();
+    layers_init();
+#endif
 #if DEBUG == 1
     settings_dump();
 #endif
@@ -116,6 +125,11 @@ void main(void)
         }
 
         usb_task();
+#ifdef VIA_ENABLE
+        via_task();
+        layers_task();
+        dk_task();
+#endif
         settings_task();
         sleep_task();
 

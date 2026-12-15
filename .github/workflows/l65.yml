@@ -70,7 +70,7 @@ jobs:
           for f in tools build release test compare; do
             [ -s $f.log ] && python3 utils/ci_notice.py $f $f.log 4000 || true
           done
-          { sha256sum release/*_smk.hex; grep -hE 'ROM/EPROM|EXTERNAL RAM|Stack starts' release/*.mem; } > sizes.log 2>&1 || true
+          { sha256sum release/*_smk.hex; grep -HE 'ROM/EPROM|EXTERNAL RAM|Stack starts' release/*l65*.mem; } > sizes.log 2>&1 || true
           python3 utils/ci_notice.py sizes sizes.log
       - uses: actions/upload-artifact@v7
         if: always()

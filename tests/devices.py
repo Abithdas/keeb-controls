@@ -562,10 +562,80 @@ class WomierL65Sim(Air60Sim):
             self.set_latch_bit(P4, 6, b)
             self.run_to("l65_encoder_sample", 2)
 
+    # --- USB, which VIA changes (src/smk/usb.c) ------------------------------
+    REPORT_ID_KEYBOARD = 3
+    USBIF1, USBIF2 = 0x92, 0x93
+    SETUPIF, OEP0IF = 0x10, 0x10
+
+    def has_via(self):
+        return "via_task" in self.sym
+
+    def endpoint_reports(self, ep):
+        """Every report the SIE logged on an IN endpoint, as byte lists."""
+        return [[int(x, 16) for x in m.split()]
+                for m in re.findall(r"\[SIE\] EP%d IN \d+ bytes:((?: [0-9a-f]{2})*)" % ep, self.stderr_text())]
+
+    def ep1_reports(self):
+        """The 8-byte keyboard reports. With VIA they go out with report ID 3, which is taken off here."""
+        reports = self.endpoint_reports(1)
+        if not self.has_via():
+            return reports
+        return [r[1:] for r in reports if r and r[0] == self.REPORT_ID_KEYBOARD]
+
     def ep2_reports(self, report_id):
-        reports = [[int(x, 16) for x in m.split()]
-                   for m in re.findall(r"\[SIE\] EP2 IN \d+ bytes:((?: [0-9a-f]{2})*)", self.stderr_text())]
+        """Media and system reports with the given ID. With VIA they share endpoint 1 with the keyboard."""
+        reports = self.endpoint_reports(1 if self.has_via() else 2)
         return [r for r in reports if r and r[0] == report_id]
+
+    def control_out(self, setup, data=()):
+        """A control transfer from the PC: the SETUP packet, then the data in 8-byte packets."""
+        self.cmd("set mem xram 0x1100 " + " ".join("0x%02x" % b for b in setup))
+        self.set_sfr(self.USBIF1, self.SETUPIF)
+        self.run_to("kb_update_switches")
+        for i in range(0, len(data), 8):
+            self.cmd("set mem xram 0x1100 " + " ".join("0x%02x" % b for b in data[i:i + 8]))
+            self.set_sfr(self.USBIF2, self.OEP0IF)
+            self.run_to("kb_update_switches")
+
+    def via_send(self, *data):
+        """Send one 32-byte raw report to interface 0, as VIA does (SET_REPORT, output, no ID)."""
+        packet = (list(data) + [0] * 32)[:32]
+        self.control_out([0x21, 0x09, 0x00, 0x02, 0x00, 0x00, 0x20, 0x00], packet)
+
+    def via(self, *data):
+        """Send a VIA command and return the keyboard's 32-byte answer, or None."""
+        before = len(self.endpoint_reports(2))
+        self.via_send(*data)
+        for _ in range(10):
+            got = self.endpoint_reports(2)
+            if len(got) > before:
+                return got[before]
+            self.run_to("kb_update_switches")
+        return None
+
+    def get_rom(self, addr, n):
+        vals = []
+        for start in range(addr, addr + n, 256):
+            end = min(start + 256, addr + n) - 1
+            out = self.cmd("dump rom 0x%x 0x%x" % (start, end))
+            for line in out.splitlines():
+                m = re.match(r"\s*0x[0-9a-fA-F]+\s+((?:[0-9a-fA-F]{2} )+)", line)
+                if m:
+                    vals += [int(x, 16) for x in m.group(1).split()]
+        return vals[:n]
+
+    def set_rom(self, addr, data):
+        for i in range(0, len(data), 16):
+            self.cmd("set mem rom 0x%x %s" % (addr + i, " ".join("0x%02x" % b for b in data[i:i + 16])))
+
+    def set_word(self, name, value):
+        a = self._a(name)
+        self.cmd("set mem xram 0x%x 0x%02x 0x%02x" % (a, value & 0xff, value >> 8))
+
+    def wait_ticks(self, n):
+        """Let n half-millisecond ticks pass, main loop included."""
+        self.run_to("l65_tick", n)
+        self.run_to("kb_update_switches", 2)
 
 
 class WomierL65ProbeSim(WomierL65Sim):

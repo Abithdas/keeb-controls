@@ -39,9 +39,10 @@
 #define RESCUE_B_COL  5
 #define RESCUE_B_ROW  4
 
-/* The factory's Fn + Q, W, E and R, then the light keys */
+/* The factory's Fn + Q, W, E and R, then the light keys. They start at QK_KB_0,
+   where VIA puts a definition's own keys, in this order (via/womier-l65.json). */
 enum custom_keycodes {
-    LNK_BT1 = SAFE_RANGE,
+    LNK_BT1 = QK_KB,
     LNK_BT2,
     LNK_BT3,
     LNK_24G,
@@ -63,3 +64,9 @@ void l65_tick(void);
 
 /* Free-running count of l65_tick() calls. */
 extern volatile uint8_t l65_ticks;
+
+/* VIA: its clock, and the knob's factory keys */
+#define VIA_TICKS()          l65_ticks
+#define VIA_TICKS_PER_SECOND 2000u
+#define VIA_ENCODER_CW       KC_AUDIO_VOL_UP
+#define VIA_ENCODER_CCW      KC_AUDIO_VOL_DOWN

@@ -10,6 +10,9 @@
 #include "delay.h"
 #include "indicators.h"
 #include "sleep.h"
+#ifdef VIA_ENABLE
+#    include "layers.h"
+#endif
 #include <stdlib.h>
 #include <stdbool.h>
 
@@ -41,6 +44,7 @@ void set_default_layer(uint8_t layer)
     default_layer = layer;
 }
 
+#ifndef VIA_ENABLE
 static uint16_t resolve_keycode(uint16_t base, uint8_t row, uint8_t col)
 {
     if (!action_layer) {
@@ -50,8 +54,13 @@ static uint16_t resolve_keycode(uint16_t base, uint8_t row, uint8_t col)
     const uint16_t overlay = keymaps[action_layer][row][col];
     return (overlay == KC_TRANSPARENT) ? base : overlay;
 }
+#endif
 
-static void send_keycode(uint16_t qcode, bool pressed)
+#ifndef VIA_ENABLE
+static
+#endif
+    void
+    send_keycode(uint16_t qcode, bool pressed)
 {
     if (IS_MODIFIER_KEYCODE(qcode)) {
         if (pressed) {
@@ -86,6 +95,9 @@ static void send_keycode(uint16_t qcode, bool pressed)
 
 static void process_key_state(uint8_t row, uint8_t col, bool pressed)
 {
+#ifdef VIA_ENABLE
+    layers_key(row, col, pressed); // the VIA key map and its layers
+#else
     const uint16_t base = keymaps[default_layer][row][col];
 
     if (IS_QK_MOMENTARY(base)) {
@@ -109,6 +121,7 @@ static void process_key_state(uint8_t row, uint8_t col, bool pressed)
     }
 
     send_keycode(qcode, pressed);
+#endif
 }
 
 void matrix_scan_full(void)
