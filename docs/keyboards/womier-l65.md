@@ -74,11 +74,11 @@ The knob and the mode switch do not wake it; nor do they on the original.
 Read from the original firmware; the same scheme as the AULA F75.
 
 - The 16 key columns also select the light columns, one at a time.
-- 21 PWM outputs set the colours of the column that is on: rows 0–5 on PWM0, PWM1 and PWM2 (18 channels, as on the F75), and a seventh row on PWM30–PWM32. The original drives that seventh row too. Its pins are probably P7.5–P7.7, the three outputs with no other use, and where its LEDs sit is not known.
-- Period 0x04B0. DUTY1 = 0xB4 + channel (channel = row × 3 + colour), set once. DUTY2 = DUTY1 + value × 4, stopped at the period. Bank control 0x89.
+- 21 PWM outputs set the colours of the column that is on: rows 0â€“5 on PWM0, PWM1 and PWM2 (18 channels, as on the F75), and a seventh row on PWM30â€“PWM32. The original drives that seventh row too. Its pins are probably P7.5â€“P7.7, the three outputs with no other use, and where its LEDs sit is not known.
+- Period 0x04B0. DUTY1 = 0xB4 + channel (channel = row Ã— 3 + colour), set once. DUTY2 = DUTY1 + value Ã— 4, stopped at the period. Bank control 0x89.
 - The original switches columns from its PWM interrupt in 20 slots: the 16 columns, then 4 empty ones.
 
-This firmware runs one key scan, then 16 light steps of 400 µs, one column each, with the lights off during the scan. Each step paints one position of the effect.
+This firmware runs one key scan, then 16 light steps of 400 Âµs, one column each, with the lights off during the scan. Each step paints one position of the effect.
 
 | Keys | Does |
 |---|---|
@@ -87,6 +87,34 @@ This firmware runs one key scan, then 16 light steps of 400 µs, one column each,
 | Fn + Right / Left | Speed, five levels |
 
 Caps Lock lights its own key white, even with the lights off. Effect, brightness and speed are saved. The factory's own light keys and effects are not copied.
+
+## VIA
+
+The keys, the knob, macros and the lights can be changed live in VIA, by cable,
+whatever the mode switch says. Load `via/womier-l65.json` in VIA's design tab.
+
+- **USB.** Interface 0 is VIA's raw HID (usage page `0xFF60`, usage `0x61`, 32-byte
+  reports without an ID; the PC sends by SET_REPORT, answers come on endpoint 2).
+  Interface 1 is the keyboard, with report IDs: keyboard 3, system 1, media 2,
+  bootloader 5. The bootloader report stays on interface 1 because sinowisp looks
+  for it there. In a BIOS (boot protocol) the keyboard sends plain 8-byte reports.
+  With VIA the debug console no longer goes out over USB.
+- **Key map.** Four layers, the knob both ways on each, and 16 macros in 232 bytes,
+  as QMK stores them (protocol 12). The factory keys are layers 0 and 1; layers 2
+  and 3 start transparent. The board's own keys (Bluetooth 1-3, 2.4G and the light
+  keys) are VIA's custom keys, from `QK_KB_0` in the order of `kbdef.h`.
+- **Layer keys.** `MO`, `TG`, `TO`, `DF`, a modifier with a key such as
+  `LCTL(KC_C)`, macros and `QK_BOOT`. A key lets go of the code it was pressed with.
+- **Storage.** Two 1 KB flash slots at `0xE400` and `0xE800`, written in turn 2 s
+  after the last change and never while a key is down. Each has a sequence number
+  and a CRC, and its magic bytes go in last, so a power cut leaves the last map.
+- **Lights.** VIA channel 3: brightness 1 and speed 3 (both 0-4), effect 2 (0-4,
+  4 = off). "Save" stores them.
+- **Commands.** 0x01-0x15 as QMK. Unknown ones answer `0xFF` in byte 0. Buffer
+  reads and writes carry up to 28 bytes and stop at the end of their buffer.
+  0x0B enters the bootloader without an answer, as QMK.
+
+The program now ends at `0xE3FF`. None of this has run on a real keyboard.
 
 ## Ways to the bootloader
 
@@ -100,6 +128,6 @@ Caps Lock lights its own key white, even with the lights off. Effect, brightness
 | Board | What it does |
 |---|---|
 | `womier-l65-probe` | USB and ways 1 and 2 to the bootloader. Configures no pin. Does not type. |
-| `womier-l65` | Typing and knob by cable, 2.4G and Bluetooth; sleep; lights. |
+| `womier-l65` | Typing and knob by cable, 2.4G and Bluetooth; sleep; lights; VIA. |
 
 The probe does not sleep, so do not leave it running on the battery.
