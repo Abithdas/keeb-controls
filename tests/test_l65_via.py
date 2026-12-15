@@ -276,6 +276,10 @@ class TestMacros(ViaTest):
 
 
 class TestStore(ViaTest):
+    def setUp(self):
+        super().setUp()
+        self.kb.set_word("dk_save_delay", 40)                     # 2 s would take minutes here
+
     def slots(self):
         return [self.kb.get_rom(KM_ADDR + s * SLOT, 8) for s in (0, 1)]
 
@@ -314,7 +318,7 @@ class TestStore(ViaTest):
     def test_ten_changes_make_one_save(self):
         for i in range(10):
             self.set_keycode(0, *ESC, KC_A + i)
-        self.assertIsNone(self.newest_seq(), "no save within 2 s of a change")
+        self.assertIsNone(self.newest_seq(), "no save straight after a change")
         self.save_now()
         first = self.newest_seq()
         self.kb.wait_ticks(60)
