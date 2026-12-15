@@ -158,7 +158,7 @@ class TestColumns(LightsTest):
 
 
 class TestEdgeLight(LightsTest):
-    """The seventh light row: all of it, only the side columns (0 and 15), or none."""
+    """The seventh light row: all of it, only the side columns (0-2 and 13-15), or none."""
     EDGE_MODE = 3                                    # user_settings.ul_effect
     ALL, SIDES, OFF = range(3)
 
@@ -183,7 +183,7 @@ class TestEdgeLight(LightsTest):
         self.assertEqual(self.edge_columns(self.ALL), set(range(16)))
 
     def test_sides_only(self):
-        self.assertEqual(self.edge_columns(self.SIDES), {0, 15})
+        self.assertEqual(self.edge_columns(self.SIDES), {0, 1, 2, 13, 14, 15})
 
     def test_off(self):
         self.assertEqual(self.edge_columns(self.OFF), set())

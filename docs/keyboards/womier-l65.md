@@ -124,9 +124,12 @@ the side columns, or none. It is kept in `user_settings.ul_effect`, which the L6
 not use otherwise.
 
 The side columns are set by `EDGE_SIDE_COLS` in `layouts/default/indicators.c`:
-columns 0 and 15, a guess. To check them with the stock firmware, run its rainbow at
-the slowest speed and see which LEDs always share a colour. If a side LED always
-matches a bottom LED, they share a column and cannot be lit apart.
+columns 0-2 and 13-15. The board has 32 edge LEDs, CLED1 to CLED32, numbered around
+the edge: CLED1-6 on the left end, CLED7-26 along the front, CLED27-32 on the right end.
+Sixteen columns drive them, so each column has two; taking the pairs in numbering
+order gives the columns above. The pairing is read from the labels, not traced. To
+check it with the stock firmware, run its rainbow at the slowest speed: each end
+should show three colour steps of two LEDs.
 
 ## Ways to the bootloader
 

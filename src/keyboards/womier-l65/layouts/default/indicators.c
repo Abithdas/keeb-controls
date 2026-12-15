@@ -43,15 +43,17 @@ static const __code uint8_t speeds[LEVELS] = {1, 2, 4, 8, 16};
 /*
  * The edge light is the seventh light row: all of it, only the sides, or none.
  * The mode lives in user_settings.ul_effect, which the L65 does not use otherwise.
- * EDGE_SIDE_COLS are the columns whose edge LEDs sit on the sides. Columns 0 and
- * 15 are a guess until the slow-rainbow check on the board confirms them.
+ * EDGE_SIDE_COLS are the columns whose edge LEDs sit on the ends. The board has 32 edge
+ * LEDs, CLED1 to CLED32, numbered around the edge: CLED1-6 on the left end, CLED27-32
+ * on the right. With two LEDs a column, in order, those are columns 0-2 and 13-15.
+ * The pairing is read from the numbering, not traced, so it is not proven.
  */
 #define EDGE_MODE      user_settings.ul_effect
 #define EDGE_ALL       0
 #define EDGE_SIDES     1
 #define EDGE_OFF       2
 #define EDGE_ROW       (L65_RGB_ROWS - 1)
-#define EDGE_SIDE_COLS 0x8001u
+#define EDGE_SIDE_COLS 0xE007u
 
 /* sleep.c counts 21000 of these without a key: 57 half milliseconds, so ten minutes. */
 #define TICKS_PER_FRAME 57
