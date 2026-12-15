@@ -198,6 +198,10 @@ class TestStack(LightsTest):
 
     def test_lights_and_the_module_fit_the_stack(self):
         self.set_setting(0, FX_RADIAL)
+        # Release builds don't fill the stack at start; fill what is free above SP here.
+        sp = self.kb.get_sfr(0x81)
+        free = 0xFF - sp
+        self.kb.cmd("set mem iram 0x%x %s" % (sp + 1, " ".join(["0xaa"] * free)))
         for _ in range(6):
             self.kb.module_status(slot=0, state=3)
             self.kb.wait_ms(30)
