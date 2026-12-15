@@ -147,6 +147,12 @@ class TestCommands(ViaTest):
         self.assertEqual(self.via(0x08, 3, 2)[3], 3)
         self.via(0x07, 3, 1, 200)
         self.assertEqual(self.via(0x08, 3, 1)[3], 4, "brightness stops at the top level")
+        self.assertEqual(self.via(0x08, 3, 4)[3], 0, "edge light: all")
+        self.via(0x07, 3, 4, 1)
+        self.assertEqual(self.via(0x08, 3, 4)[3], 1, "edge light: sides only")
+        self.via(0x07, 3, 4, 7)
+        self.assertEqual(self.via(0x08, 3, 4)[3], 2, "edge light stops at off")
+        self.assertEqual(self.via(0x08, 3, 5)[0], 0xFF, "no value 5")
         self.assertEqual(self.via(0x09, 3)[0], 0x09, "save")
 
     def test_switch_matrix_state(self):
@@ -412,7 +418,8 @@ class TestDefinition(unittest.TestCase):
         self.assertEqual(names, ["BT1", "BT2", "BT3", "2.4G", "FX", "BR+", "BR-", "SP+", "SP-"],
                          "in the order of kbdef.h, from QK_KB_0")
         controls = d["menus"][0]["content"][0]["content"]
-        self.assertEqual([c["content"][1:] for c in controls], [[3, 1], [3, 2], [3, 3]])
+        self.assertEqual([c["content"][1:] for c in controls], [[3, 1], [3, 2], [3, 3], [3, 4]])
+        self.assertEqual(controls[3]["options"], [["All", 0], ["Sides only", 1], ["Off", 2]])
 
 
 if __name__ == "__main__":

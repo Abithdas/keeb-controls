@@ -114,7 +114,7 @@ bool via_command(__xdata uint8_t *data)
             break;
 
         case id_custom_get_value:
-            if (data[1] == VIA_CHANNEL_LIGHTS && data[2] >= id_light_brightness && data[2] <= id_light_speed) {
+            if (data[1] == VIA_CHANNEL_LIGHTS && data[2] >= id_light_brightness && data[2] <= id_light_edge) {
                 data[3] = via_light_get(data[2]);
             } else {
                 data[0] = id_unhandled;

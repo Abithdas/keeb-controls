@@ -157,6 +157,38 @@ class TestColumns(LightsTest):
             self.assertEqual(self.duty2(ch), want, CHANNEL_PWM[ch])
 
 
+class TestEdgeLight(LightsTest):
+    """The seventh light row: all of it, only the side columns (0 and 15), or none."""
+    EDGE_MODE = 3                                    # user_settings.ul_effect
+    ALL, SIDES, OFF = range(3)
+
+    def edge_columns(self, mode):
+        self.set_setting(0, FX_SOLID)
+        self.set_setting(self.EDGE_MODE, mode)
+        self.steps(2 * 7 * 16 + 1)                   # every position painted after the change
+        table = self.kb.get_xram(self.kb._xdata_static("l65_rgb", "duty"), 16 * CHANNELS * 2)
+        lit = set()
+        for col in range(16):
+            values = [table[(col * CHANNELS + ch) * 2] | table[(col * CHANNELS + ch) * 2 + 1] << 8
+                      for ch in range(CHANNELS)]
+            self.assertEqual(values[:18], [duty(ch, GAIN[2]) for ch in range(18)], "key rows, column %d" % col)
+            if values[18:] == [duty(ch, GAIN[2]) for ch in range(18, 21)]:
+                lit.add(col)
+            else:
+                self.assertEqual(values[18:], [phase(ch) for ch in range(18, 21)], "edge, column %d" % col)
+        return lit
+
+    def test_all(self):
+        self.assertEqual(self.setting(self.EDGE_MODE), self.ALL, "the default")
+        self.assertEqual(self.edge_columns(self.ALL), set(range(16)))
+
+    def test_sides_only(self):
+        self.assertEqual(self.edge_columns(self.SIDES), {0, 15})
+
+    def test_off(self):
+        self.assertEqual(self.edge_columns(self.OFF), set())
+
+
 class TestFnKeys(LightsTest):
     def test_effect_brightness_and_speed(self):
         self.press(FN, BACKSLASH)

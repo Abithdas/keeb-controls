@@ -109,12 +109,24 @@ whatever the mode switch says. Load `via/womier-l65.json` in VIA's design tab.
   after the last change and never while a key is down. Each has a sequence number
   and a CRC, and its magic bytes go in last, so a power cut leaves the last map.
 - **Lights.** VIA channel 3: brightness 1 and speed 3 (both 0-4), effect 2 (0-4,
-  4 = off). "Save" stores them.
+  4 = off), edge light 4 (0 all, 1 sides only, 2 off). "Save" stores them.
 - **Commands.** 0x01-0x15 as QMK. Unknown ones answer `0xFF` in byte 0. Buffer
   reads and writes carry up to 28 bytes and stop at the end of their buffer.
   0x0B enters the bootloader without an answer, as QMK.
 
 The program now ends at `0xE3FF`. None of this has run on a real keyboard.
+
+## Edge light
+
+The LEDs along the sides and the bottom edge are the seventh light row. They show the
+key effect's colour for their column. The edge light setting keeps all of them, only
+the side columns, or none. It is kept in `user_settings.ul_effect`, which the L65 does
+not use otherwise.
+
+The side columns are set by `EDGE_SIDE_COLS` in `layouts/default/indicators.c`:
+columns 0 and 15, a guess. To check them with the stock firmware, run its rainbow at
+the slowest speed and see which LEDs always share a colour. If a side LED always
+matches a bottom LED, they share a column and cannot be lit apart.
 
 ## Ways to the bootloader
 

@@ -40,6 +40,19 @@ static const __code uint8_t speeds[LEVELS] = {1, 2, 4, 8, 16};
 #define SCAN_UNITS 9
 #define TICK_UNITS 10
 
+/*
+ * The edge light is the seventh light row: all of it, only the sides, or none.
+ * The mode lives in user_settings.ul_effect, which the L65 does not use otherwise.
+ * EDGE_SIDE_COLS are the columns whose edge LEDs sit on the sides. Columns 0 and
+ * 15 are a guess until the slow-rainbow check on the board confirms them.
+ */
+#define EDGE_MODE      user_settings.ul_effect
+#define EDGE_ALL       0
+#define EDGE_SIDES     1
+#define EDGE_OFF       2
+#define EDGE_ROW       (L65_RGB_ROWS - 1)
+#define EDGE_SIDE_COLS 0x8001u
+
 /* sleep.c counts 21000 of these without a key: 57 half milliseconds, so ten minutes. */
 #define TICKS_PER_FRAME 57
 
@@ -81,12 +94,22 @@ void settings_save_post(void)
 
 /* ------------------------------------------------------------- painting */
 
+static bool edge_lit(uint8_t col)
+{
+    if (EDGE_MODE == EDGE_ALL) {
+        return true;
+    }
+    return EDGE_MODE == EDGE_SIDES && (EDGE_SIDE_COLS >> col & 1u);
+}
+
 static void paint_one(bool caps_on)
 {
     uint8_t rgb[3];
 
     if (caps_on && paint_row == CAPS_ROW && paint_col == CAPS_COL) {
         l65_rgb_set(paint_row, paint_col, CAPS_LEVEL, CAPS_LEVEL, CAPS_LEVEL);
+    } else if (paint_row == EDGE_ROW && !edge_lit(paint_col)) {
+        l65_rgb_set(paint_row, paint_col, 0, 0, 0);
     } else if (led_effect_rgb((led_effect_t)user_settings.led_effect, paint_row, paint_col, phase,
                               gain[user_settings.led_brightness], rgb)) {
         l65_rgb_set(paint_row, paint_col, rgb[0], rgb[1], rgb[2]);
@@ -178,6 +201,7 @@ void indicators_apply_defaults(void)
     user_settings.led_effect     = EFFECT_DEFAULT;
     user_settings.led_brightness = BRIGHTNESS_DEFAULT;
     user_settings.led_speed      = SPEED_DEFAULT;
+    EDGE_MODE                    = EDGE_ALL;
 }
 
 void indicators_validate_settings(void)
@@ -190,6 +214,9 @@ void indicators_validate_settings(void)
     }
     if (user_settings.led_speed >= LEVELS) {
         user_settings.led_speed = SPEED_DEFAULT;
+    }
+    if (EDGE_MODE > EDGE_OFF) {
+        EDGE_MODE = EDGE_ALL;
     }
 }
 
@@ -245,7 +272,8 @@ void indicators_speed_down(void)
 #ifdef VIA_ENABLE
 #    include "via.h"
 
-/* VIA's light menu: brightness and speed 0-4, effect 0-4 with 4 = off (via/womier-l65.json). */
+/* VIA's light menu: brightness and speed 0-4, effect 0-4 with 4 = off, edge light 0-2
+ * (all, sides, off). See via/womier-l65.json. */
 uint8_t via_light_get(uint8_t id)
 {
     switch (id) {
@@ -253,6 +281,8 @@ uint8_t via_light_get(uint8_t id)
             return user_settings.led_brightness;
         case id_light_effect:
             return user_settings.led_effect;
+        case id_light_edge:
+            return EDGE_MODE;
         default:
             return user_settings.led_speed;
     }
@@ -270,6 +300,9 @@ bool via_light_set(uint8_t id, uint8_t value)
             return true;
         case id_light_speed:
             user_settings.led_speed = value < LEVELS ? value : LEVELS - 1;
+            return true;
+        case id_light_edge:
+            EDGE_MODE = value <= EDGE_OFF ? value : EDGE_OFF;
             return true;
         default:
             return false;

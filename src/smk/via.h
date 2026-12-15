@@ -39,12 +39,14 @@ enum via_keyboard_value_id {
     id_device_indication   = 0x05,
 };
 
-/* The lights are VIA channel 3, as QMK's RGB matrix: brightness 1, effect 2, speed 3. */
+/* The lights are VIA channel 3, as QMK's RGB matrix: brightness 1, effect 2, speed 3;
+ * then the board's edge light, 4. */
 #define VIA_CHANNEL_LIGHTS 3
 enum via_light_value_id {
     id_light_brightness = 1,
     id_light_effect     = 2,
     id_light_speed      = 3,
+    id_light_edge       = 4,
 };
 
 /* Most bytes a buffer read or write carries. */

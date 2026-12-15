@@ -116,6 +116,29 @@
                 3,
                 3
               ]
+            },
+            {
+              "label": "Edge light",
+              "type": "dropdown",
+              "options": [
+                [
+                  "All",
+                  0
+                ],
+                [
+                  "Sides only",
+                  1
+                ],
+                [
+                  "Off",
+                  2
+                ]
+              ],
+              "content": [
+                "id_womier_edge_light",
+                3,
+                4
+              ]
             }
           ]
         }
