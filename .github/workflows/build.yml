@@ -135,6 +135,6 @@ jobs:
             Tried with real keyboards on Windows only. The macOS and Linux versions are built and started automatically, but nobody has tried them with a keyboard yet.
             Several extras work only on Windows; the README lists them. On a real Womier L65, every lighting setting was saved and read back, and live lighting (music, screen, effects) ran over the cable. How each effect looks on the keys has not been checked one by one yet.
 
-            New in 1.2.0:
-            - For a Womier L65 running the open firmware (not the stock firmware): a lighting panel with effect, brightness, speed and edge light (all, sides only, off). Keys, the knob and macros are set in VIA. The open firmware has passed its tests in a simulator but has not run on a real keyboard yet, and which edge LEDs count as "sides" is still a guess.
+            New in 1.2.1:
+            - The note for the Womier L65 open firmware's edge light now says what "Sides only" lights: the six edge LEDs at each end of the keyboard. This is read from the circuit board and not yet checked on a real keyboard.
             - Nothing changes for the stock firmware or the Rogue 65.
